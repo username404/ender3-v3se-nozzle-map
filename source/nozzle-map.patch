@@ -1,0 +1,1180 @@
+diff --git a/Marlin/Configuration.h b/Marlin/Configuration.h
+index c76b634..cb9d491 100755
+--- a/Marlin/Configuration.h
++++ b/Marlin/Configuration.h
+@@ -150,7 +150,7 @@
+ #define HAS_CREALITY_WIFI
+ //使用开关电源的功率选择。  Switching power
+ #define USE_SWITCH_POWER_200W  0 //默认1 ：使用的200w的电源，喷嘴和热床不能同时加热。 0： 使用的>200w的电源，功率足够，可以同时加热
+-#define CREALITY_LEVEL_COMPENSATION_ALGORITHM   1 //1 使用算法  0 不适用算法
++#define CREALITY_LEVEL_COMPENSATION_ALGORITHM   0 //1 使用算法  0 不适用算法
+ #if ENABLED(CREALITY_LEVEL_COMPENSATION_ALGORITHM)
+   #define COMPEN_FACTOR_15   0.15
+   #define COMPEN_FACTOR_10   0.10
+@@ -1151,7 +1151,7 @@
+ #if ENABLED(K8_EXTRUDER)  //K8挤出机传功比
+   #define NOZZLE_TO_PROBE_OFFSET { -31.88, -16.5, 0 }  //prime 2023.03,13 陈工提供
+ #else  //精灵挤出机传功比
+-  #define NOZZLE_TO_PROBE_OFFSET { -24.25, -15, 0 }  //prime 2023.05.28 朱工提供
++  #define NOZZLE_TO_PROBE_OFFSET { -25, -17, 0 } // Measured on the test printer. Creality: -24.25, -15 (prime 2023.05.28 朱工提供)
+ #endif
+    
+ #else 
+@@ -1581,9 +1581,23 @@
+ #if EITHER(AUTO_BED_LEVELING_LINEAR, AUTO_BED_LEVELING_BILINEAR)
+ 
+   // Set the number of grid points per dimension.
+-  #define GRID_MAX_POINTS_X 6
++  #define GRID_MAX_POINTS_X 7
+   #define GRID_MAX_POINTS_Y GRID_MAX_POINTS_X
+ 
++  // The mesh covers the area of the NOZZLE, not of the probe (see abl/nozzle_map.h)
++  #define NOZZLE_MAP
++  #if ENABLED(NOZZLE_MAP)
++    #define NOZZLE_MAP_X_MIN     5  // (mm) First / last mesh node, nozzle coordinates
++    #define NOZZLE_MAP_X_MAX   215
++    #define NOZZLE_MAP_Y_MIN     5
++    #define NOZZLE_MAP_Y_MAX   215
++    #define NOZZLE_MAP_PROBE_L  15  // (mm) Default area allowed for the CR-Touch, change with M8020
++    #define NOZZLE_MAP_PROBE_R 195
++    #define NOZZLE_MAP_PROBE_F  15
++    #define NOZZLE_MAP_PROBE_B 205
++    #define NOZZLE_MAP_DETAIL_ADDR 1024 // EEPROM address of the detail layer (M8022)
++  #endif
++
+   // Probe along the Y axis, advancing X after each column
+   //#define PROBE_Y_FIRST
+ 
+diff --git a/Marlin/Configuration_adv.h b/Marlin/Configuration_adv.h
+index 1418da8..32ef255 100755
+--- a/Marlin/Configuration_adv.h
++++ b/Marlin/Configuration_adv.h
+@@ -1362,7 +1362,7 @@
+    * an option on the LCD screen to continue the print from the last-known
+    * point in the file.
+    */
+-  #define POWER_LOSS_RECOVERY
++  //#define POWER_LOSS_RECOVERY // Removed: no saving during a print, no resume prompt
+   #if ENABLED(POWER_LOSS_RECOVERY)
+     #define PLR_ENABLED_DEFAULT    true // Power Loss Recovery enabled by default. (Set with 'M413 Sn' & M500)
+     //#define BACKUP_POWER_SUPPLY       // Backup power / UPS to move the steppers on power loss
+diff --git a/Marlin/src/MarlinCore.cpp b/Marlin/src/MarlinCore.cpp
+index 7a6de67..97fa616 100755
+--- a/Marlin/src/MarlinCore.cpp
++++ b/Marlin/src/MarlinCore.cpp
+@@ -386,7 +386,7 @@ void startOrResumeJob() {
+ 
+     wait_for_heatup = false;
+ 
+-    TERN_(POWER_LOSS_RECOVERY, recovery.purge());
++    TERN(POWER_LOSS_RECOVERY, recovery.purge(), sd_printing_flag = false);
+ 
+     #ifdef EVENT_GCODE_SD_ABORT
+       // queue.inject_P(PSTR(EVENT_GCODE_SD_ABORT));
+diff --git a/Marlin/src/feature/bedlevel/abl/abl.cpp b/Marlin/src/feature/bedlevel/abl/abl.cpp
+index 3f9943e..ca6e576 100755
+--- a/Marlin/src/feature/bedlevel/abl/abl.cpp
++++ b/Marlin/src/feature/bedlevel/abl/abl.cpp
+@@ -25,6 +25,9 @@
+ #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+ 
+ #include "../bedlevel.h"
++#if ENABLED(NOZZLE_MAP)
++  #include "nozzle_map.h"
++#endif
+ 
+ #include "../../../module/motion.h"
+ 
+@@ -240,7 +243,7 @@ void print_bilinear_leveling_grid()
+                 y + 1,
+                 (float)tx / (BILINEAR_SUBDIVISIONS),
+                 (float)ty / (BILINEAR_SUBDIVISIONS)
+-              );
++              ) + TERN0(NOZZLE_MAP, nozzle_map.detail_mm(x * (BILINEAR_SUBDIVISIONS) + tx, y * (BILINEAR_SUBDIVISIONS) + ty));
+           }
+   }
+ #endif // ABL_BILINEAR_SUBDIVISION
+@@ -249,6 +252,13 @@ void print_bilinear_leveling_grid()
+ void refresh_bed_level() {
+   bilinear_grid_factor = bilinear_grid_spacing.reciprocal();
+   TERN_(ABL_BILINEAR_SUBDIVISION, bed_level_virt_interpolate());
++  #if ENABLED(NOZZLE_MAP)
++    // bilinear_z_offset() keeps the last used cell. Visit two far corners to drop the old heights.
++    if (leveling_is_valid()) {
++      (void)bilinear_z_offset(xy_pos_t({ -9999, -9999 }));
++      (void)bilinear_z_offset(xy_pos_t({ 9999, 9999 }));
++    }
++  #endif
+ }
+ 
+ #if ENABLED(ABL_BILINEAR_SUBDIVISION)
+diff --git a/Marlin/src/feature/bedlevel/abl/nozzle_map.cpp b/Marlin/src/feature/bedlevel/abl/nozzle_map.cpp
+new file mode 100644
+index 0000000..0d895e2
+--- /dev/null
++++ b/Marlin/src/feature/bedlevel/abl/nozzle_map.cpp
+@@ -0,0 +1,258 @@
++/**
++ * Full-bed nozzle map for the Ender-3 V3 SE, an addition to Marlin 3D Printer Firmware
++ * Copyright (c) 2026 the Ender-3 V3 SE nozzle map authors
++ * Based on Marlin, Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++/**
++ * nozzle_map.cpp - Full-bed nozzle map for a bilinear mesh
++ */
++#include "../../../inc/MarlinConfig.h"
++
++#if ENABLED(NOZZLE_MAP)
++
++#include "nozzle_map.h"
++#include "../bedlevel.h"
++#include "../../../module/probe.h"
++#include "../../../module/planner.h"
++#include "../../../HAL/shared/eeprom_api.h"
++#include "../../../libs/crc16.h"
++#include "../../../libs/BL24CXX.h"
++
++NozzleMap nozzle_map;
++
++xy_pos_t NozzleMap::lim_lf, NozzleMap::lim_rb;
++mesh_um_t NozzleMap::corr; // = 0
++bool NozzleMap::detail_on; // = false
++
++static int8_t detail[NOZZLE_MAP_VIRT_X][NOZZLE_MAP_VIRT_Y];
++static uint32_t detail_rows; // Rows received since detail_begin()
++static_assert(NOZZLE_MAP_VIRT_Y < 32, "NOZZLE_MAP detail layer supports up to 31 rows.");
++
++static bed_mesh_t old_mesh;
++static xy_pos_t old_spacing, old_start;
++
++static int16_t to_um(const_float_t mm) { return isnan(mm) ? INT16_MIN : int16_t(LROUND(constrain(mm, -32.0f, 32.0f) * 1000.0f)); }
++static float to_mm(const int16_t um) { return um == INT16_MIN ? NAN : um * 0.001f; }
++
++//
++// Settings
++//
++void NozzleMap::clear_corr() { ZERO(corr); }
++
++void NozzleMap::set_default_limits() {
++  lim_lf.set(NOZZLE_MAP_PROBE_L, NOZZLE_MAP_PROBE_F);
++  lim_rb.set(NOZZLE_MAP_PROBE_R, NOZZLE_MAP_PROBE_B);
++}
++
++void NozzleMap::reset() { set_default_limits(); clear_corr(); }
++
++// The probe must be able to stand on both corners, with enough room for a trustworthy slope
++bool NozzleMap::limits_ok(const xy_pos_t &lf, const xy_pos_t &rb) {
++  return !isnan(lf.x) && !isnan(lf.y) && !isnan(rb.x) && !isnan(rb.y)
++      && rb.x - lf.x >= 2.5f * spacing().x
++      && rb.y - lf.y >= 2.5f * spacing().y
++      && probe.good_bounds(lf, rb);
++}
++
++// Stored limits, cut down to what the current M851 offset really allows
++void NozzleMap::reachable_limits(xy_pos_t &lf, xy_pos_t &rb) {
++  lf.set(_MAX(lim_lf.x, probe.min_x()), _MAX(lim_lf.y, probe.min_y()));
++  rb.set(_MIN(lim_rb.x, probe.max_x()), _MIN(lim_rb.y, probe.max_y()));
++}
++
++//
++// G29 support
++//
++void NozzleMap::backup() {
++  memcpy(old_mesh, z_values, sizeof(old_mesh));
++  old_spacing = bilinear_grid_spacing;
++  old_start = bilinear_start;
++}
++
++void NozzleMap::restore() {
++  memcpy(z_values, old_mesh, sizeof(old_mesh));
++  bilinear_grid_spacing = old_spacing;
++  bilinear_start = old_start;
++  refresh_bed_level();
++}
++
++/**
++ * One line of nodes along one axis. Nodes outside [lo, hi] were probed at lo / hi.
++ * Move those values out to the node with the slope between the limit and the first
++ * inner node that is far enough away not to amplify the probe noise.
++ */
++static void extend_line(float * const z, const uint8_t stride, const uint8_t n, const_float_t first, const_float_t step, const_float_t lo, const_float_t hi) {
++  #define NODE(K) (first + (K) * step)
++  #define ZN(K) z[(K) * stride]
++  const float room = 0.6f * step;
++  int8_t a = -1, b = -1;                        // Inner reference nodes for the low / high side
++  LOOP_L_N(k, n) if (NODE(k) >= lo + room && NODE(k) <= hi) { a = k; break; }
++  for (int8_t k = n - 1; k >= 0; k--) if (NODE(k) <= hi - room && NODE(k) >= lo) { b = k; break; }
++  if (a < 0 || b < 0) return;
++  const float za = ZN(a), zb = ZN(b);
++  LOOP_L_N(k, n) {
++    const float p = NODE(k);
++    if (p < lo)      ZN(k) += (za - ZN(k)) / (NODE(a) - lo) * (p - lo);
++    else if (p > hi) ZN(k) += (ZN(k) - zb) / (hi - NODE(b)) * (p - hi);
++  }
++  #undef NODE
++  #undef ZN
++}
++
++void NozzleMap::extrapolate(const xy_pos_t &lf, const xy_pos_t &rb) {
++  LOOP_L_N(j, GRID_MAX_POINTS_Y)
++    extend_line(&z_values[0][j], GRID_MAX_POINTS_Y, GRID_MAX_POINTS_X, start().x, spacing().x, lf.x, rb.x);
++  LOOP_L_N(i, GRID_MAX_POINTS_X)
++    extend_line(&z_values[i][0], 1, GRID_MAX_POINTS_Y, start().y, spacing().y, lf.y, rb.y);
++}
++
++void NozzleMap::apply_corr() {
++  GRID_LOOP(x, y) z_values[x][y] += corr[x][y] * 0.001f;
++}
++
++// No mesh yet: start from a flat one, so the bed can be tuned with paper only
++void NozzleMap::make_flat() {
++  set_bed_leveling_enabled(false);
++  bilinear_start = start();
++  bilinear_grid_spacing = spacing();
++  GRID_LOOP(x, y) z_values[x][y] = corr[x][y] * 0.001f;
++  refresh_bed_level();
++}
++
++//
++// Correction
++//
++#define NOZZLE_MAP_CORR_MAX 2000 // (um)
++
++// The node was tuned to 'z' with paper: remember the difference for the next G29
++void NozzleMap::edit(const uint8_t i, const uint8_t j, const_float_t z) {
++  if (isnan(z)) return;
++  const float was = z_values[i][j];
++  if (!isnan(was)) {
++    const int32_t c = int32_t(corr[i][j]) + LROUND((z - was) * 1000.0f);
++    corr[i][j] = constrain(c, -(NOZZLE_MAP_CORR_MAX), NOZZLE_MAP_CORR_MAX);
++  }
++  z_values[i][j] = z;
++}
++
++// Change the correction and the working mesh together. The caller refreshes the mesh.
++void NozzleMap::set_corr(const uint8_t i, const uint8_t j, const_float_t mm) {
++  const int16_t c = to_um(constrain(mm, -(NOZZLE_MAP_CORR_MAX) * 0.001f, (NOZZLE_MAP_CORR_MAX) * 0.001f));
++  if (!isnan(z_values[i][j])) z_values[i][j] += (c - corr[i][j]) * 0.001f;
++  corr[i][j] = c;
++}
++
++//
++// Mesh in EEPROM: micrometers instead of floats
++//
++void NozzleMap::pack(mesh_um_t &out)         { GRID_LOOP(x, y) out[x][y] = to_um(z_values[x][y]); }
++void NozzleMap::unpack(const mesh_um_t &in)  { GRID_LOOP(x, y) z_values[x][y] = to_mm(in[x][y]); }
++
++//
++// Detail layer: int8, 1 um per count, added after the Catmull-Rom subdivision
++//
++float NozzleMap::detail_mm(const uint8_t vx, const uint8_t vy) { return detail_on ? detail[vx][vy] * 0.001f : 0.0f; }
++
++struct detail_head_t { uint16_t magic, crc; };
++#define DETAIL_MAGIC (0x4E00 | (NOZZLE_MAP_VIRT_X))
++
++static uint16_t detail_crc() { uint16_t crc = 0; crc16(&crc, detail, sizeof(detail)); return crc; }
++
++// A smaller chip than 24C16 mirrors its lower half: never write the second half then
++static bool eeprom_has_room() {
++  // Ask the chip itself, the persistent store works on a copy in RAM
++  LOOP_L_N(n, 200)
++    if (BL24CXX::readOneByte(100 + n) != BL24CXX::readOneByte(NOZZLE_MAP_DETAIL_ADDR + 100 + n)) return true;
++  return false;
++}
++
++// Store and compare with what the chip really holds
++static bool detail_store(const uint16_t magic) {
++  if (!eeprom_has_room()) return false;
++  detail_head_t h = { magic, detail_crc() };
++  uint16_t crc = 0;
++  int pos = NOZZLE_MAP_DETAIL_ADDR;
++  persistentStore.access_start();
++  persistentStore.write_data(pos, (uint8_t*)&h, sizeof(h), &crc);
++  if (magic == DETAIL_MAGIC) persistentStore.write_data(pos, (uint8_t*)detail, sizeof(detail), &crc);
++  persistentStore.access_finish();
++  delay(10);
++  LOOP_L_N(n, sizeof(h)) if (BL24CXX::readOneByte(NOZZLE_MAP_DETAIL_ADDR + n) != ((uint8_t*)&h)[n]) return false;
++  if (magic == DETAIL_MAGIC)
++    for (uint16_t n = 0; n < sizeof(detail); n++) {
++      if (BL24CXX::readOneByte(NOZZLE_MAP_DETAIL_ADDR + sizeof(h) + n) != ((uint8_t*)detail)[n]) return false;
++      watchdog_refresh();
++    }
++  return true;
++}
++
++void NozzleMap::detail_load() {
++  detail_head_t h;
++  uint16_t crc = 0;
++  int pos = NOZZLE_MAP_DETAIL_ADDR;
++  persistentStore.access_start();
++  persistentStore.read_data(pos, (uint8_t*)&h, sizeof(h), &crc);
++  persistentStore.read_data(pos, (uint8_t*)detail, sizeof(detail), &crc);
++  persistentStore.access_finish();
++  detail_on = h.magic == DETAIL_MAGIC && h.crc == detail_crc();
++  if (!detail_on) ZERO(detail);
++}
++
++void NozzleMap::detail_begin() { detail_on = false; detail_rows = 0; ZERO(detail); }
++
++static int8_t hexval(const char c) { return WITHIN(c, '0', '9') ? c - '0' : WITHIN(c, 'A', 'F') ? c - 'A' + 10 : -1; }
++
++// "<row:2 hex> <values: 2 hex each> <checksum: 2 hex>"
++bool NozzleMap::detail_row(const char *p) {
++  uint8_t b[1 + NOZZLE_MAP_VIRT_X + 1], sum = 0;
++  LOOP_L_N(n, COUNT(b)) {
++    while (*p == ' ') p++;
++    const int8_t hi = hexval(p[0]), lo = hi < 0 ? -1 : hexval(p[1]);
++    if (lo < 0) return false;
++    b[n] = (hi << 4) | lo;
++    p += 2;
++    if (n < COUNT(b) - 1) sum += b[n];
++  }
++  if (sum != b[COUNT(b) - 1] || b[0] >= NOZZLE_MAP_VIRT_Y) return false;
++  LOOP_L_N(x, NOZZLE_MAP_VIRT_X) detail[x][b[0]] = int8_t(b[1 + x]);
++  SBI32(detail_rows, b[0]);
++  return true;
++}
++
++bool NozzleMap::detail_commit() {
++  if (detail_rows != (_BV32(NOZZLE_MAP_VIRT_Y) - 1)) return false;
++  detail_on = detail_store(DETAIL_MAGIC); // Only what can be read back is used
++  if (!detail_on) ZERO(detail);
++  return detail_on;
++}
++
++void NozzleMap::detail_clear() { detail_begin(); detail_store(0); }
++
++//
++// One line for the host
++//
++void NozzleMap::report() {
++  SERIAL_ECHOPAIR("NOZZLE_MAP V1 GRID ", GRID_MAX_POINTS_X, " ", GRID_MAX_POINTS_Y);
++  SERIAL_ECHOPAIR(" SUB ", BILINEAR_SUBDIVISIONS);
++  SERIAL_ECHOPAIR(" X0 ", start().x, " Y0 ", start().y);
++  SERIAL_ECHOPAIR(" DX ", spacing().x, " DY ", spacing().y);
++  SERIAL_ECHOPAIR(" L", lim_lf.x, " R", lim_rb.x);
++  SERIAL_ECHOPAIR(" F", lim_lf.y, " B", lim_rb.y);
++  SERIAL_ECHOPAIR(" VALID ", int(leveling_is_valid()), " DETAIL ", int(detail_on));
++  SERIAL_ECHOLNPAIR(" ROOM ", int(eeprom_has_room()));
++}
++
++#endif // NOZZLE_MAP
+diff --git a/Marlin/src/feature/bedlevel/abl/nozzle_map.h b/Marlin/src/feature/bedlevel/abl/nozzle_map.h
+new file mode 100644
+index 0000000..6d50b94
+--- /dev/null
++++ b/Marlin/src/feature/bedlevel/abl/nozzle_map.h
+@@ -0,0 +1,85 @@
++/**
++ * Full-bed nozzle map for the Ender-3 V3 SE, an addition to Marlin 3D Printer Firmware
++ * Copyright (c) 2026 the Ender-3 V3 SE nozzle map authors
++ * Based on Marlin, Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++/**
++ * nozzle_map.h - Full-bed nozzle map for a bilinear mesh
++ *
++ * The mesh covers the whole area reachable by the NOZZLE. Nodes the probe can't reach
++ * (or must not touch) are extrapolated from the nearest allowed probe position.
++ * A stored "probe -> nozzle" correction is added to every G29 result, so whatever was
++ * once tuned with paper (Edit in the menu, M8021) survives the next auto-leveling.
++ *
++ *   M8020  limits of the CR-Touch area         (saved with M500)
++ *   M8021  probe -> nozzle correction table    (saved with M500)
++ *   M8022  optional fine detail layer, 1 um    (own EEPROM block)
++ */
++#pragma once
++
++#include "../../../inc/MarlinConfig.h"
++
++#if ENABLED(NOZZLE_MAP)
++
++#define NOZZLE_MAP_VIRT_X ((GRID_MAX_CELLS_X) * (BILINEAR_SUBDIVISIONS) + 1)
++#define NOZZLE_MAP_VIRT_Y ((GRID_MAX_CELLS_Y) * (BILINEAR_SUBDIVISIONS) + 1)
++
++typedef int16_t mesh_um_t[GRID_MAX_POINTS_X][GRID_MAX_POINTS_Y]; // Micrometers, INT16_MIN = not probed
++
++class NozzleMap {
++public:
++  static xy_pos_t lim_lf, lim_rb;     // Allowed CR-Touch positions
++  static mesh_um_t corr;              // Probe -> nozzle correction
++  static bool detail_on;
++
++  static xy_pos_t spacing() {
++    return xy_pos_t({ float(NOZZLE_MAP_X_MAX - (NOZZLE_MAP_X_MIN)) / (GRID_MAX_CELLS_X),
++                      float(NOZZLE_MAP_Y_MAX - (NOZZLE_MAP_Y_MIN)) / (GRID_MAX_CELLS_Y) });
++  }
++  static xy_pos_t start() { return xy_pos_t({ float(NOZZLE_MAP_X_MIN), float(NOZZLE_MAP_Y_MIN) }); }
++  static float node_x(const int8_t i) { return start().x + i * spacing().x; }
++  static float node_y(const int8_t j) { return start().y + j * spacing().y; }
++
++  static void reset();                // Defaults (M502)
++  static void clear_corr();
++  static void set_default_limits();
++  static bool limits_ok(const xy_pos_t &lf, const xy_pos_t &rb);
++  static void reachable_limits(xy_pos_t &lf, xy_pos_t &rb);
++
++  static void extrapolate(const xy_pos_t &lf, const xy_pos_t &rb);
++  static void apply_corr();
++  static void make_flat();
++  static void edit(const uint8_t i, const uint8_t j, const_float_t z);
++  static void set_corr(const uint8_t i, const uint8_t j, const_float_t mm);
++
++  static void backup();               // Keep the working mesh during G29
++  static void restore();
++
++  static float detail_mm(const uint8_t vx, const uint8_t vy);
++  static void detail_begin();
++  static bool detail_row(const char *arg);
++  static bool detail_commit();
++  static void detail_clear();
++  static void detail_load();
++
++  static void pack(mesh_um_t &out);   // z_values <-> EEPROM
++  static void unpack(const mesh_um_t &in);
++  static void report();
++};
++
++extern NozzleMap nozzle_map;
++
++#endif // NOZZLE_MAP
+diff --git a/Marlin/src/gcode/bedlevel/abl/G29.cpp b/Marlin/src/gcode/bedlevel/abl/G29.cpp
+index 0d05cb6..726d87a 100755
+--- a/Marlin/src/gcode/bedlevel/abl/G29.cpp
++++ b/Marlin/src/gcode/bedlevel/abl/G29.cpp
+@@ -30,6 +30,9 @@
+ 
+ #include "../../gcode.h"
+ #include "../../../feature/bedlevel/bedlevel.h"
++#if ENABLED(NOZZLE_MAP)
++  #include "../../../feature/bedlevel/abl/nozzle_map.h"
++#endif
+ #include "../../../module/motion.h"
+ #include "../../../module/planner.h"
+ #include "../../../module/stepper.h"
+@@ -230,15 +233,9 @@ G29_TYPE GcodeSuite::G29()
+   reset_stepper_timeout();
+ 
+   G29_flag = true;
+-  for(int x = 0; x < GRID_MAX_POINTS_X; x ++)
+-  {
+-    for(int y = 0; y < GRID_MAX_POINTS_Y; y ++)
+-    {
+-      z_values[x][y] = 0;
+-    }
+-  }
+ 
+   #if ENABLED(PROBING_HEATERS_OFF)
++    temphot = 0; // Don't bring back the target of an older G29
+     if(thermalManager.temp_hotend[0].target > 0)
+     {
+       temphot = thermalManager.temp_hotend[0].target;
+@@ -301,6 +298,11 @@ G29_TYPE GcodeSuite::G29()
+     struct linear_fit_data lsf_results;
+   #endif
+ 
++  #if ENABLED(NOZZLE_MAP)
++    xy_pos_t lim_lf, lim_rb;
++    bool was_leveled = false;
++  #endif
++
+   /**
+    * On the initial G29 fetch command parameters.
+    */
+@@ -407,6 +409,25 @@ G29_TYPE GcodeSuite::G29()
+ 
+       xy_probe_feedrate_mm_s = MMM_TO_MMS(parser.linearval('S', XY_PROBE_FEEDRATE));
+ 
++      #if ENABLED(NOZZLE_MAP)
++
++        // The mesh always covers the whole bed. L R F B only limit where the probe may touch.
++        nozzle_map.reachable_limits(lim_lf, lim_rb);
++        lim_lf.set(parser.linearval('L', lim_lf.x), parser.linearval('F', lim_lf.y));
++        lim_rb.set(parser.linearval('R', lim_rb.x), parser.linearval('B', lim_rb.y));
++        if (!nozzle_map.limits_ok(lim_lf, lim_rb)) {
++          SERIAL_ECHOLNPGM("? (L,R,F,B) out of bounds.");
++          TERN_(PROBING_HEATERS_OFF, if (temphot > 0) thermalManager.setTargetHotend(temphot, 0));
++          TERN_(DWIN_CREALITY_LCD, DWIN_CompletedLeveling());
++          G29_RETURN(false);
++        }
++        abl.probe_position_lf = nozzle_map.start();
++        abl.gridSpacing = nozzle_map.spacing();
++        nozzle_map.backup();
++        was_leveled = planner.leveling_active;
++
++      #else
++
+       const float x_min = probe.min_x(), x_max = probe.max_x(),
+                   y_min = probe.min_y(), y_max = probe.max_y();
+ 
+@@ -433,6 +454,8 @@ G29_TYPE GcodeSuite::G29()
+       abl.gridSpacing.set((abl.probe_position_rb.x - abl.probe_position_lf.x) / (abl.grid_points.x - 1),
+                             (abl.probe_position_rb.y - abl.probe_position_lf.y) / (abl.grid_points.y - 1));
+ 
++      #endif // !NOZZLE_MAP
++
+     #endif // ABL_USES_GRID
+ 
+     if (abl.verbose_level > 0) {
+@@ -677,6 +700,10 @@ G29_TYPE GcodeSuite::G29()
+         for (PR_INNER_VAR = inStart; PR_INNER_VAR != inStop; pt_index++, PR_INNER_VAR += inInc) {
+           G29_level_num++;
+           abl.probePos = abl.probe_position_lf + abl.gridSpacing * abl.meshCount.asFloat();
++          #if ENABLED(NOZZLE_MAP)
++            // Nodes out of reach are probed at the nearest allowed place
++            abl.probePos.set(constrain(abl.probePos.x, lim_lf.x, lim_rb.x), constrain(abl.probePos.y, lim_lf.y, lim_rb.y));
++          #endif
+ 
+           TERN_(AUTO_BED_LEVELING_LINEAR, abl.indexIntoAB[abl.meshCount.x][abl.meshCount.y] = ++abl.abl_probe_index); // 0...
+ 
+@@ -788,13 +815,23 @@ G29_TYPE GcodeSuite::G29()
+   if (!isnan(abl.measured_z)) {
+     #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
+ 
+-      if (!abl.dryrun) extrapolate_unprobed_bed_level();
++      #if ENABLED(NOZZLE_MAP)
++        nozzle_map.extrapolate(lim_lf, lim_rb);
++        nozzle_map.apply_corr();
++      #else
++        if (!abl.dryrun) extrapolate_unprobed_bed_level();
++      #endif
+       print_bilinear_leveling_grid();
+ 
+       refresh_bed_level();
+ 
+       TERN_(ABL_BILINEAR_SUBDIVISION, print_bilinear_leveling_grid_virt());
+ 
++      #if ENABLED(NOZZLE_MAP)
++        if (abl.dryrun) nozzle_map.restore();       // Only measured, nothing changes
++        else if (checkkey == Leveling) Refresh_Leveling_Value(); // Show the result with extrapolation and correction
++      #endif
++
+     #elif ENABLED(AUTO_BED_LEVELING_LINEAR)
+ 
+       // For LINEAR leveling calculate matrix, print reports, correct the position
+@@ -921,8 +958,17 @@ G29_TYPE GcodeSuite::G29()
+     #endif // ABL_PLANAR
+ 
+     // Auto Bed Leveling is complete! Enable if possible.
+-    planner.leveling_active = !abl.dryrun || abl.reenable;
++    planner.leveling_active = !abl.dryrun || TERN(NOZZLE_MAP, was_leveled, abl.reenable);
+   } // !isnan(abl.measured_z)
++  #if ENABLED(NOZZLE_MAP)
++    else {
++      // Probing failed: go on with the mesh used before
++      set_bed_leveling_enabled(false);
++      nozzle_map.restore();
++      set_bed_leveling_enabled(was_leveled);
++      SERIAL_ERROR_MSG("Probing failed, the previous mesh is kept");
++    }
++  #endif
+ 
+   // Restore state after probing
+   if (!faux) restore_feedrate_and_scaling();
+@@ -940,7 +986,7 @@ G29_TYPE GcodeSuite::G29()
+     process_subcommands_now_P(PSTR(Z_PROBE_END_SCRIPT));
+   #endif
+ 
+-  settings.save();
++  if (TERN1(NOZZLE_MAP, !isnan(abl.measured_z) && !abl.dryrun)) settings.save();
+   // auto home
+   process_subcommands_now_P(PSTR("G28"));
+   process_subcommands_now_P("G1 Z10");  //调平完成之后上台到10mm
+diff --git a/Marlin/src/gcode/bedlevel/abl/M8020-M8022.cpp b/Marlin/src/gcode/bedlevel/abl/M8020-M8022.cpp
+new file mode 100644
+index 0000000..c556fe2
+--- /dev/null
++++ b/Marlin/src/gcode/bedlevel/abl/M8020-M8022.cpp
+@@ -0,0 +1,116 @@
++/**
++ * Full-bed nozzle map for the Ender-3 V3 SE, an addition to Marlin 3D Printer Firmware
++ * Copyright (c) 2026 the Ender-3 V3 SE nozzle map authors
++ * Based on Marlin, Copyright (c) 2020 MarlinFirmware [https://github.com/MarlinFirmware/Marlin]
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++/**
++ * M8020-M8022.cpp - Full-bed nozzle map
++ */
++#include "../../../inc/MarlinConfig.h"
++
++#if ENABLED(NOZZLE_MAP)
++
++#include "../../gcode.h"
++#include "../../../feature/bedlevel/bedlevel.h"
++#include "../../../feature/bedlevel/abl/nozzle_map.h"
++
++/**
++ * M8020: Area where the CR-Touch may touch the bed. Used by every G29. Save with M500.
++ *
++ *   M8020 [L<mm>] [R<mm>] [F<mm>] [B<mm>]
++ *   M8020          Report
++ */
++void GcodeSuite::M8020() {
++  if (parser.seen("LRFB")) {
++    const xy_pos_t lf = { parser.linearval('L', nozzle_map.lim_lf.x), parser.linearval('F', nozzle_map.lim_lf.y) },
++                   rb = { parser.linearval('R', nozzle_map.lim_rb.x), parser.linearval('B', nozzle_map.lim_rb.y) };
++    if (nozzle_map.limits_ok(lf, rb)) {
++      nozzle_map.lim_lf = lf;
++      nozzle_map.lim_rb = rb;
++    }
++    else
++      SERIAL_ERROR_MSG("? (L,R,F,B) out of bounds.");
++  }
++  nozzle_map.report();
++}
++
++/**
++ * M8021: Probe -> nozzle correction, added to every G29. Save with M500.
++ *
++ *   M8021 I<x> J<y> Z<mm>   Set the correction of one node
++ *   M8021 I<x> J<y> Q<mm>   Add to the correction of one node
++ *   M8021 C                 Clear all
++ *   M8021                   Report
++ *
++ * The working mesh is changed by the same amount.
++ */
++void GcodeSuite::M8021() {
++  const bool clear = parser.seen_test('C'), hasZ = parser.seenval('Z'), hasQ = !hasZ && parser.seenval('Q');
++  if (clear || hasZ || hasQ) {
++    const float v = clear ? 0.0f : parser.value_linear_units();
++    const int8_t i = parser.intval('I', -1), j = parser.intval('J', -1);
++    if (!clear && !(WITHIN(i, 0, GRID_MAX_POINTS_X - 1) && WITHIN(j, 0, GRID_MAX_POINTS_Y - 1))) {
++      SERIAL_ERROR_MSG(STR_ERR_MESH_XY);
++      return;
++    }
++    const bool was_on = planner.leveling_active;
++    set_bed_leveling_enabled(false);
++    if (clear)
++      GRID_LOOP(x, y) nozzle_map.set_corr(x, y, 0);
++    else
++      nozzle_map.set_corr(i, j, v + (hasQ ? nozzle_map.corr[i][j] * 0.001f : 0.0f));
++    if (leveling_is_valid()) refresh_bed_level();
++    set_bed_leveling_enabled(was_on);
++    return;
++  }
++  SERIAL_ECHOLNPGM("Nozzle Correction:");
++  print_2d_array(GRID_MAX_POINTS_X, GRID_MAX_POINTS_Y, 3,
++    [](const uint8_t ix, const uint8_t iy) { return nozzle_map.corr[ix][iy] * 0.001f; }
++  );
++}
++
++/**
++ * M8022: Fine detail layer between the mesh nodes, 1 um per count. Stored at once, no M500.
++ *
++ *   M8022 B                             Begin upload
++ *   M8022 <row> <values> <checksum>     One row, hex bytes
++ *   M8022 S                             Check, store and use
++ *   M8022 C                             Remove
++ */
++void GcodeSuite::M8022() {
++  const char *p = parser.string_arg;
++  while (*p == ' ') p++;
++  const bool single = p[0] && (p[1] == '\0' || p[1] == ' ');
++  bool ok = true;
++  if (single || !p[0]) {
++    if (*p == 'B' || *p == 'S' || *p == 'C') {
++      const bool was_on = planner.leveling_active;
++      set_bed_leveling_enabled(false);
++      if (*p == 'B') nozzle_map.detail_begin();
++      else if (*p == 'C') nozzle_map.detail_clear();
++      else ok = nozzle_map.detail_commit();
++      if (leveling_is_valid()) refresh_bed_level();
++      set_bed_leveling_enabled(was_on);
++    }
++    else if (*p) ok = false;
++    SERIAL_ECHOLNPAIR("Detail layer: ", int(nozzle_map.detail_on));
++  }
++  else
++    ok = nozzle_map.detail_row(p);
++  if (!ok) SERIAL_ERROR_MSG("Detail layer rejected");
++}
++
++#endif // NOZZLE_MAP
+diff --git a/Marlin/src/gcode/gcode.cpp b/Marlin/src/gcode/gcode.cpp
+index 87aca31..7595ef3 100755
+--- a/Marlin/src/gcode/gcode.cpp
++++ b/Marlin/src/gcode/gcode.cpp
+@@ -186,6 +186,9 @@ void GcodeSuite::get_destination_from_command()
+   // Only update power loss recovery on moves with E
+   if (recovery.enabled && IS_SD_PRINTING() && seen.e && (seen.x || seen.y))
+     recovery.save();
++#elif ENABLED(SDSUPPORT)
++  // The screen wants to know that a file from SD is really being printed
++  if (IS_SD_PRINTING() && seen.e && (seen.x || seen.y)) sd_printing_flag = true;
+ #endif
+ 
+   if (parser.linearval('F') > 0)
+@@ -1597,6 +1600,18 @@ void GcodeSuite::process_parsed_command(const bool no_ok /*=false*/)
+       break; // M7219: Set LEDs, columns, and rows
+ #endif
+ 
++#if ENABLED(NOZZLE_MAP)
++    case 8020:
++      M8020();
++      break; // M8020: Area allowed for the probe
++    case 8021:
++      M8021();
++      break; // M8021: Probe -> nozzle correction
++    case 8022:
++      M8022();
++      break; // M8022: Fine detail layer
++#endif
++
+ #if ANY(USE_AUTOZ_TOOL, USE_AUTOZ_TOOL_2)
+     case 8015:
+       M8015();
+diff --git a/Marlin/src/gcode/gcode.h b/Marlin/src/gcode/gcode.h
+index 1e183c2..fef058c 100755
+--- a/Marlin/src/gcode/gcode.h
++++ b/Marlin/src/gcode/gcode.h
+@@ -301,6 +301,9 @@
+  * M997 - Perform in-application firmware update
+  * M999 - Restart after being stopped by error
+  * M8015 - One key to obtain the Z offset value
++ * M8020 - Area allowed for the CR-Touch. (Requires NOZZLE_MAP)
++ * M8021 - Probe -> nozzle correction table. (Requires NOZZLE_MAP)
++ * M8022 - Fine detail layer of the mesh. (Requires NOZZLE_MAP)
+  * D... - Custom Development G-code. Add hooks to 'gcode_D.cpp' for developers to test features. (Requires MARLIN_DEV_MODE)
+  *
+  * "T" Codes
+@@ -1162,6 +1165,12 @@ private:
+     static void M8015();
+   #endif
+ 
++  #if ENABLED(NOZZLE_MAP)
++    static void M8020();
++    static void M8021();
++    static void M8022();
++  #endif
++
+   static void T(const int8_t tool_index);
+ 
+ };
+diff --git a/Marlin/src/gcode/parser.cpp b/Marlin/src/gcode/parser.cpp
+index c26e77a..0150cdc 100755
+--- a/Marlin/src/gcode/parser.cpp
++++ b/Marlin/src/gcode/parser.cpp
+@@ -270,6 +270,7 @@ void GCodeParser::parse(char *p) {
+   if (letter == 'M') switch (codenum) {
+     TERN_(GCODE_MACROS, case 810 ... 819:)
+     TERN_(EXPECTED_PRINTER_CHECK, case 16:)
++    TERN_(NOZZLE_MAP, case 8022:)
+     case 23: case 28: case 30: case 117 ... 118: case 928:
+       string_arg = unescape_string(p);
+       return;
+diff --git a/Marlin/src/gcode/sd/M1001.cpp b/Marlin/src/gcode/sd/M1001.cpp
+index 71e9e83..7d11b9a 100755
+--- a/Marlin/src/gcode/sd/M1001.cpp
++++ b/Marlin/src/gcode/sd/M1001.cpp
+@@ -67,7 +67,7 @@ void GcodeSuite::M1001() {
+   // SD Printing is finished when the queue reaches M1001
+   card.flag.sdprinting = card.flag.sdprintdone = false;
+   // rock_20210819
+-  recovery.info.sd_printing_flag = false;
++  sd_printing_flag = false;
+   // If there's another auto#.g file to run...
+   if (TERN(NO_SD_AUTOSTART, false, card.autofile_check())) return;
+ 
+diff --git a/Marlin/src/gcode/sd/M24_M25.cpp b/Marlin/src/gcode/sd/M24_M25.cpp
+index 1d1008e..e4ac3c2 100755
+--- a/Marlin/src/gcode/sd/M24_M25.cpp
++++ b/Marlin/src/gcode/sd/M24_M25.cpp
+@@ -85,7 +85,7 @@ void GcodeSuite::M24()
+   ui.reset_status();
+   //rock_20211021 In the case of non-SD card printing, enter the M24 and enter the printing page
+   #if ENABLED(DWIN_CREALITY_LCD)
+-    if(recovery.info.sd_printing_flag == false) 
++    if(sd_printing_flag == false)
+     {
+       // Update_Time_Value = 0;
+       print_job_timer.start();
+diff --git a/Marlin/src/gcode/wifi/M79.cpp b/Marlin/src/gcode/wifi/M79.cpp
+index 16228b3..9083f9d 100755
+--- a/Marlin/src/gcode/wifi/M79.cpp
++++ b/Marlin/src/gcode/wifi/M79.cpp
+@@ -25,7 +25,9 @@
+ #include "../gcode.h"
+ #include "../../module/printcounter.h"
+ #include "../../lcd/dwin/e3v2/dwin.h"
+-#include "../../feature/powerloss.h"
++#if ENABLED(POWER_LOSS_RECOVERY)
++  #include "../../feature/powerloss.h"
++#endif
+ #include "../queue.h"
+ 
+ /**
+@@ -41,7 +43,7 @@ void GcodeSuite::M79()
+       case 0:
+         // 0:cloud connect
+         #if ENABLED(DWIN_CREALITY_LCD)
+-          if(recovery.info.sd_printing_flag == false)
++          if(sd_printing_flag == false)
+           {
+             // rtscheck.RTS_SndData(1, WIFI_CONNECTED_DISPLAY_ICON_VP);
+           }
+@@ -51,7 +53,7 @@ void GcodeSuite::M79()
+       case 1:
+         // 1:cloud print satrt
+         #if ENABLED(DWIN_CREALITY_LCD)
+-          if(recovery.info.sd_printing_flag == false)
++          if(sd_printing_flag == false)
+           {
+             // rock_20210831 Solve the problem of remaining time not being zero.
+             ui.reset_remaining_time();
+@@ -71,7 +73,7 @@ void GcodeSuite::M79()
+       case 2:
+         // 2:cloud print pause
+         #if ENABLED(DWIN_CREALITY_LCD)
+-          if(!recovery.info.sd_printing_flag && !HMI_flag.filement_resume_flag)
++          if(!sd_printing_flag && !HMI_flag.filement_resume_flag)
+           {
+             // Update_Time_Value = 0;
+             print_job_timer.pause();
+@@ -88,7 +90,7 @@ void GcodeSuite::M79()
+       case 3:
+         // 3:cloud print resume
+         #if ENABLED(DWIN_CREALITY_LCD)
+-          if(recovery.info.sd_printing_flag == false)
++          if(sd_printing_flag == false)
+           {
+             // Update_Time_Value = 0;
+             if(false == HMI_flag.filement_resume_flag)
+@@ -126,7 +128,7 @@ void GcodeSuite::M79()
+       case 4:
+         // 4:cloud print stop
+         #if ENABLED(DWIN_CREALITY_LCD)
+-          if(recovery.info.sd_printing_flag == false)
++          if(sd_printing_flag == false)
+           {
+             print_job_timer.stop();
+             // rock_20210831 Solve the problem of remaining time not being clear.
+@@ -156,7 +158,7 @@ void GcodeSuite::M79()
+       case 5:
+         // 5:cloud print finish
+         #if ENABLED(DWIN_CREALITY_LCD)
+-          if(recovery.info.sd_printing_flag == false)
++          if(sd_printing_flag == false)
+           {
+             print_job_timer.stop();
+             //rock_20210831 Solve the problem of remaining time not being clear.
+diff --git a/Marlin/src/inc/Version.h b/Marlin/src/inc/Version.h
+index c6c1f4d..275362f 100755
+--- a/Marlin/src/inc/Version.h
++++ b/Marlin/src/inc/Version.h
+@@ -26,7 +26,7 @@
+  */
+ #ifndef SHORT_BUILD_VERSION
+   #if ENABLED(HIGH_SPEED_1)
+-    #define SHORT_BUILD_VERSION "V1.1.0_SD"
++    #define SHORT_BUILD_VERSION "V1.1.0_NM1b"
+   #else
+     #define SHORT_BUILD_VERSION "Ender-3V3 SE_Ten_P1T14T" // GD32F303RET6 + Multilanguage 1.Chinese 2.English 3.German 4.Russian 5.French 6.Turkish 7.Spanish 8.Italian 9.Portuguese
+   #endif  
+diff --git a/Marlin/src/lcd/dwin/e3v2/dwin.cpp b/Marlin/src/lcd/dwin/e3v2/dwin.cpp
+index 6eb967e..ab7dcf1 100755
+--- a/Marlin/src/lcd/dwin/e3v2/dwin.cpp
++++ b/Marlin/src/lcd/dwin/e3v2/dwin.cpp
+@@ -64,6 +64,10 @@ lin 3D Printer Firmware
+ #if EITHER(BABYSTEP_ZPROBE_OFFSET, JUST_BABYSTEP)
+ #include "../../../feature/babystep.h"
+ #endif
++#if ENABLED(NOZZLE_MAP)
++  #include "../../../feature/bedlevel/abl/nozzle_map.h"
++#endif
++
+ #if ENABLED(POWER_LOSS_RECOVERY)
+ #include "../../../feature/powerloss.h"
+ #endif
+@@ -248,6 +252,7 @@ int16_t temphot = 0;
+ uint8_t afterprobe_fan0_speed = 0;
+ bool home_flag = false;
+ bool G29_flag = false;
++bool sd_printing_flag = false;
+ 
+ #define DWIN_BOOT_STEP_EEPROM_ADDRESS 0x01 // Set up boot steps
+ #define DWIN_LANGUAGE_EEPROM_ADDRESS 0x02  // Between 0x01 and 0x63 (EEPROM_OFFSET-1)
+@@ -4388,6 +4393,16 @@ void make_name_without_ext(char *dst, char *src, size_t maxlen = MENU_CHAR_LIMIT
+ void HMI_SDCardInit() { card.cdroot(); }
+ 
+ void MarlinUI::refresh() { /* Nothing to see here */ }
++
++// kill() calls this. It was missing, so the linker sent the CPU to a wrong address.
++void MarlinUI::kill_screen(PGM_P lcd_error, PGM_P lcd_component)
++{
++  DWIN_Draw_Rectangle(1, Color_Bg_Black, 0, 0, DWIN_WIDTH - 1, 319);
++  DWIN_Draw_Rectangle(1, Color_Bg_Red, 0, 100, DWIN_WIDTH - 1, 180);
++  DWIN_Draw_String(false, false, font8x16, Color_White, Color_Bg_Red, 56, 112, F("PRINTER HALTED"));
++  DWIN_Draw_String(false, false, font8x16, Color_White, Color_Bg_Red, 24, 146, F("Turn the power off and on"));
++  DWIN_UpdateLCD();
++}
+ // void MarlinUI::kill_screen(PGM_P lcd_error, PGM_P lcd_component) {
+ //   Popup_window_boot(UnknownError);
+ 
+@@ -5098,6 +5113,9 @@ void HMI_Level_Menu(){
+         HMI_flag.Pressure_Height_end = true; // Enable Leveling Flag
+         break;
+       case 3: // Edit Level Data
++        #if ENABLED(NOZZLE_MAP)
++          if (!leveling_is_valid()) nozzle_map.make_flat(); // No mesh yet: tune a flat one
++        #endif
+         HMI_flag.G29_finish_flag = true;
+         HMI_flag.Edit_Only_flag = true;
+         Popup_Window_Leveling();
+@@ -5625,7 +5643,7 @@ void HMI_PauseOrStop()
+         thermalManager.setTargetBed(0);
+         thermalManager.zero_fan_speeds();
+ 
+-        recovery.info.sd_printing_flag = false; // rock_20210820
++        sd_printing_flag = false; // rock_20210820
+ // rock_20210830 The following sentence is absolutely not required. It will perform two main interface operations.
+ // dwin_abort_flag = true; //Reset feedrate, return to Home
+ #ifdef ACTION_ON_CANCEL
+@@ -5816,7 +5834,7 @@ void HMI_Filament()
+       thermalManager.zero_fan_speeds();
+ 
+       // Rock 20210820
+-      recovery.info.sd_printing_flag = false;
++      sd_printing_flag = false;
+       // rock_20210830 The following sentence is absolutely not required, and the main interface operation will be performed twice.
+       // Reset feedrate, return to Home
+       // dwin_abort_flag = true;
+@@ -7045,7 +7063,12 @@ void HMI_Levling_Change()
+       checkkey = Leveling;
+       Draw_Leveling_Highlight(true); // Default select box to edit
+       // Refresh_Leveling_Value(); //Refresh the leveling value and color to the screen
+-      z_values[mesh_Count.x][mesh_Count.y] = HMI_ValueStruct.Temp_Leveling_Value / 100;
++      #if ENABLED(NOZZLE_MAP)
++        // Remember the difference, so the next G29 gives this height by itself
++        nozzle_map.edit(mesh_Count.x, mesh_Count.y, HMI_ValueStruct.Temp_Leveling_Value / 100);
++      #else
++        z_values[mesh_Count.x][mesh_Count.y] = HMI_ValueStruct.Temp_Leveling_Value / 100;
++      #endif
+       // refresh_bed_level();
+       // xy_int8_t mesh_Count=Converted_Grid_Point(select_level.now); //Convert grid points
+       // SERIAL_ECHOLNPAIR("temp_zoffset_single:", temp_zoffset_single, );
+@@ -7113,13 +7136,20 @@ void HMI_Leveling_Edit()
+     //  xy_int8_t mesh_Count=Converted_Grid_Point(select_level.now); //Convert grid points
+     Draw_Dots_On_Screen(&mesh_Count, 2, Select_Color); // Set the font background color without changing the selected block color
+     checkkey = Change_Level_Value;
++    // G28 turns leveling on. Tuning with paper needs the bare Z axis,
++    // else the first edited point gets the old mesh added on top.
++    set_bed_leveling_enabled(false);
+     temp_zoffset_single = 0; // Leveling value before adjustment of current point
+     dwin_zoffset_edit = z_values[mesh_Count.x][mesh_Count.y];
+     HMI_ValueStruct.Temp_Leveling_Value = z_values[mesh_Count.x][mesh_Count.y] * 100;
+     // SERIAL_ECHOLNPAIR("HMI_ValueStruct.Temp_Leveling_Value11:", z_values[mesh_Count.x][mesh_Count.y]);
+     DWIN_Draw_Z_Offset_Float(font6x12, Color_White, Select_Color, 1, 2, value_LU_x, value_LU_y, HMI_ValueStruct.Temp_Leveling_Value); // Upper left corner coordinates
+     // Draw_Dots_On_Screen(&mesh_Count,1,Select_Block_Color);
+-    DO_BLOCKING_MOVE_TO_XY(mesh_Count.x * G29_X_INTERVAL + G29_X_MIN, mesh_Count.y * G29_Y_INTERVAL + G29_Y_MIN, 100);
++    #if ENABLED(NOZZLE_MAP)
++      DO_BLOCKING_MOVE_TO_XY(nozzle_map.node_x(mesh_Count.x), nozzle_map.node_y(mesh_Count.y), 100);
++    #else
++      DO_BLOCKING_MOVE_TO_XY(mesh_Count.x * G29_X_INTERVAL + G29_X_MIN, mesh_Count.y * G29_Y_INTERVAL + G29_Y_MIN, 100);
++    #endif
+     DO_BLOCKING_MOVE_TO_Z(z_values[mesh_Count.x][mesh_Count.y], 5);
+   }
+ }
+@@ -7169,7 +7199,7 @@ void HMI_Leveling()
+       {
+         HMI_flag.Edit_Only_flag = false;
+         checkkey = Level;
+-        select_cextr.set(4);
++        select_cextr.reset(); // The menu has items 0-3 and is drawn with the cursor on Back
+         Draw_Level_Menu();
+       }
+       else
+@@ -9445,7 +9475,7 @@ void DWIN_Update()
+   if (!HMI_flag.disallow_recovery_flag)
+   {
+     // SD card print
+-    if (recovery.info.sd_printing_flag)
++    if (sd_printing_flag)
+     {
+       // Rock 20210814
+       Remove_card_window_check();
+@@ -9693,7 +9723,7 @@ void EachMomentUpdate()
+       DWIN_Draw_Rectangle(1, Color_Bg_Black, CLEAR_50_X, CLEAR_50_Y, DWIN_WIDTH - 1, STATUS_Y - 1);
+       Clear_Title_Bar();                   // clear title
+       HMI_flag.Refresh_bottom_flag = true; // Flag does not refresh bottom parameters
+-      TERN_(POWER_LOSS_RECOVERY, recovery.cancel());
++      TERN(POWER_LOSS_RECOVERY, recovery.cancel(), sd_printing_flag = false);
+ 
+       planner.finish_and_disable();
+ 
+@@ -10050,7 +10080,7 @@ void Show_G_Pic(void)
+         HMI_flag.print_finish = false;
+         HMI_ValueStruct.show_mode = 0;
+         // Rock 20210819
+-        recovery.info.sd_printing_flag = true;
++        sd_printing_flag = true;
+ 
+         card.openAndPrintFile(card.filename);
+         Goto_PrintProcess();
+diff --git a/Marlin/src/lcd/dwin/e3v2/dwin.h b/Marlin/src/lcd/dwin/e3v2/dwin.h
+index 11d1d41..6383a24 100755
+--- a/Marlin/src/lcd/dwin/e3v2/dwin.h
++++ b/Marlin/src/lcd/dwin/e3v2/dwin.h
+@@ -647,6 +647,7 @@ extern int16_t temphot;
+ extern uint8_t afterprobe_fan0_speed;
+ extern bool home_flag;
+ extern bool G29_flag;
++extern bool sd_printing_flag; // A file from SD is being printed (was recovery.info.sd_printing_flag)
+ 
+ extern millis_t dwin_heat_time;
+ extern float dwin_zoffset;
+diff --git a/Marlin/src/module/settings.cpp b/Marlin/src/module/settings.cpp
+index a347219..46d150c 100755
+--- a/Marlin/src/module/settings.cpp
++++ b/Marlin/src/module/settings.cpp
+@@ -36,7 +36,7 @@
+  */
+ 
+ // Change EEPROM version if the structure changes
+-#define EEPROM_VERSION "V86"
++#define EEPROM_VERSION "N01" // V86 + nozzle map
+ #define EEPROM_OFFSET 100
+ 
+ // Check the integrity of data offsets.
+@@ -56,6 +56,10 @@
+ #include "../MarlinCore.h"
+ #include "../lcd/dwin/e3v2/dwin.h"
+ 
++#if ENABLED(NOZZLE_MAP)
++  #include "../feature/bedlevel/abl/nozzle_map.h"
++#endif
++
+ #if EITHER(EEPROM_SETTINGS, SD_FIRMWARE_UPDATE)
+   #include "../HAL/shared/eeprom_api.h"
+ #endif
+@@ -243,7 +247,11 @@ typedef struct SettingsDataStruct {
+   //
+   uint8_t grid_max_x, grid_max_y;                       // GRID_MAX_POINTS_X, GRID_MAX_POINTS_Y
+   xy_pos_t bilinear_grid_spacing, bilinear_start;       // G29 L F
+-  #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
++  #if ENABLED(NOZZLE_MAP)
++    mesh_um_t z_values_um;                              // G29
++    xy_pos_t nozzle_map_lim_lf, nozzle_map_lim_rb;      // M8020 L R F B
++    mesh_um_t nozzle_map_corr;                          // M8021
++  #elif ENABLED(AUTO_BED_LEVELING_BILINEAR)
+     bed_mesh_t z_values;                                // G29
+   #else
+     float z_values[3][3];
+@@ -508,6 +516,10 @@ typedef struct SettingsDataStruct {
+ //  uint16_t Auto_PID_Value_set[3];
+ } SettingsData;
+ uint16_t Auto_PID_Value_set[3];
++#if ENABLED(NOZZLE_MAP)
++  // Stay in the first 1K, the detail layer lives in the second one
++  static_assert(EEPROM_OFFSET + sizeof(SettingsData) <= NOZZLE_MAP_DETAIL_ADDR, "Settings run into the NOZZLE_MAP detail layer.");
++#endif
+ //static_assert(sizeof(SettingsData) <= MARLIN_EEPROM_SIZE, "EEPROM too small to contain SettingsData!");
+ 
+ MarlinSettings settings;
+@@ -549,6 +561,7 @@ void MarlinSettings::postprocess() {
+ 
+   TERN_(ENABLE_LEVELING_FADE_HEIGHT, set_z_fade_height(new_z_fade_height, false)); // false = no report
+ 
++  TERN_(NOZZLE_MAP, nozzle_map.detail_load());
+   TERN_(AUTO_BED_LEVELING_BILINEAR, refresh_bed_level());
+ 
+   TERN_(HAS_MOTOR_CURRENT_PWM, stepper.refresh_motor_power());
+@@ -815,7 +828,14 @@ void MarlinSettings::postprocess() {
+       EEPROM_WRITE(bilinear_grid_spacing);
+       EEPROM_WRITE(bilinear_start);
+ 
+-      #if ENABLED(AUTO_BED_LEVELING_BILINEAR)
++      #if ENABLED(NOZZLE_MAP)
++        mesh_um_t z_values_um;
++        nozzle_map.pack(z_values_um);
++        EEPROM_WRITE(z_values_um);
++        EEPROM_WRITE(nozzle_map.lim_lf);
++        EEPROM_WRITE(nozzle_map.lim_rb);
++        EEPROM_WRITE(nozzle_map.corr);
++      #elif ENABLED(AUTO_BED_LEVELING_BILINEAR)
+         EEPROM_WRITE(z_values);              // 9-256 floats
+       #else
+         dummyf = 0;
+@@ -1728,7 +1748,16 @@ void MarlinSettings::postprocess() {
+             if (!validating) set_bed_leveling_enabled(false);
+             EEPROM_READ(bilinear_grid_spacing);        // 2 ints
+             EEPROM_READ(bilinear_start);               // 2 ints
+-            EEPROM_READ(z_values);                     // 9 to 256 floats
++            #if ENABLED(NOZZLE_MAP)
++              mesh_um_t z_values_um;
++              EEPROM_READ(z_values_um);
++              if (!validating) nozzle_map.unpack(z_values_um);
++              EEPROM_READ(nozzle_map.lim_lf);
++              EEPROM_READ(nozzle_map.lim_rb);
++              EEPROM_READ(nozzle_map.corr);
++            #else
++              EEPROM_READ(z_values);                   // 9 to 256 floats
++            #endif
+           }
+           else // EEPROM data is stale
+         #endif // AUTO_BED_LEVELING_BILINEAR
+@@ -2822,6 +2851,7 @@ void MarlinSettings::reset() {
+   // Global Leveling
+   //
+   TERN_(ENABLE_LEVELING_FADE_HEIGHT, new_z_fade_height = (DEFAULT_LEVELING_FADE_HEIGHT));
++  TERN_(NOZZLE_MAP, nozzle_map.reset());
+   TERN_(HAS_LEVELING, reset_bed_level());
+ 
+   #if HAS_LEVELING
+@@ -3462,6 +3492,20 @@ void MarlinSettings::reset() {
+           }
+         }
+ 
++        #if ENABLED(NOZZLE_MAP)
++          CONFIG_ECHO_HEADING("Nozzle Map:");
++          CONFIG_ECHO_START();
++          SERIAL_ECHOPAIR("  M8020 L", nozzle_map.lim_lf.x, " R", nozzle_map.lim_rb.x);
++          SERIAL_ECHOLNPAIR(" F", nozzle_map.lim_lf.y, " B", nozzle_map.lim_rb.y);
++          LOOP_L_N(py, GRID_MAX_POINTS_Y)
++            LOOP_L_N(px, GRID_MAX_POINTS_X)
++              if (nozzle_map.corr[px][py]) {
++                CONFIG_ECHO_START();
++                SERIAL_ECHOPAIR("  M8021 I", px, " J", py);
++                SERIAL_ECHOLNPAIR_F_P(SP_Z_STR, nozzle_map.corr[px][py] * 0.001f, 3);
++              }
++        #endif
++
+       #endif
+ 
+     #endif // HAS_LEVELING
