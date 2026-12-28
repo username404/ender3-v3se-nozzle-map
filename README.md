@@ -27,22 +27,49 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 
 ## Що змінилось у прошивці
 
-Основа: [navaismo/Ender-3V3-SE v1.1.0](https://github.com/navaismo/Ender-3V3-SE/releases/tag/v1.1.0), яка сама виросла з прошивки Creality. Решта її можливостей лишилась.
+Основа: [navaismo/Ender-3V3-SE v1.1.0](https://github.com/navaismo/Ender-3V3-SE/releases/tag/v1.1.0), яка сама виросла з прошивки Creality. Усі її можливості, крім відновлення друку, лишились.
 
-| | navaismo v1.1.0 | NM1 |
-|---|---|---|
-| Сітка | 6×6, X до 201 мм | 7×7, від 5 до 215 мм за X і Y у координатах **сопла** |
-| Ручні поправки | зникають після `G29` | зберігаються і діють після кожного `G29` |
-| Правка точок з меню | у межах цієї сітки | по всьому столу |
-| Невдале вимірювання | сітка втрачена | лишається попередня |
-| Межі для CR-Touch | разом із межами сітки | окремо, командою `M8020` |
-| Відновлення друку після зникнення світла | є | прибрано повністю |
+| | Creality 1.0.6 | navaismo v1.1.0 | NM1b |
+|---|---|---|---|
+| **Нове в NM1b** | | | |
+| Сітка вимірювання | 4×4 | 6×6 | **7×7**, від 5 до 215 мм у координатах сопла |
+| Правка точок | зникає після `G29` | зникає після `G29` | **лишається** після кожного `G29` |
+| Невдале вимірювання | сітка втрачена | сітка втрачена | **лишається попередня** |
+| Межі для CR-Touch | – | – | **команда `M8020`** |
+| Відновлення друку після зникнення світла | є | є | **прибрано** |
+| **Лишилось від navaismo** | | | |
+| Z-offset, вимірювання і правка точок окремими пунктами меню | – | ✓ | ✓ |
+| Перевірка CR-Touch з меню | – | ✓ | ✓ |
+| Найвища температура сопла / столу | 260° / 100° | 300° / 110° | 300° / 110° |
+| Захист від випадкових збоїв датчика столу | – | ✓ | ✓ |
+| Датчик кінця філаменту, `M412` | – | ✓ | ✓ |
+| Заміна філаменту `M600` з підйомом голови й прочищенням | – | ✓ | ✓ |
+| Видавити філамент: задана довжина й температура | – | ✓ | ✓ |
+| Linear Advance, `M900` | – | ✓ | ✓ |
+| Корекція перекосу, `M852` | – | ✓ | ✓ |
+| Пригасання екрана і яскравість, `M255`, `M256` | – | ✓ | ✓ |
+| Статистика друку на екрані | – | ✓ | ✓ |
+| Вимкнення звуку ручки | – | ✓ | ✓ |
+| Підтвердження перед скиданням налаштувань | – | ✓ | ✓ |
+| Дані друку з файлів Cura та Orca Slicer | – | ✓ | ✓ |
+| Команди для OctoPrint | – | ✓ | ✓ |
+
+Input shaping (`M593`) є і в заводській прошивці. Вище 260° тефлонова трубка в екструдері починає деформуватись.
 
 До крайніх вузлів щуп не дістає, тому прошивка дораховує їх за сусідніми, а точність там дають поправки.
 
-Прошивка **екрана** лишається заводською.
-
 Дрібні виправлення: при аварійній зупинці на екрані є напис, а курсор меню після ручної правки точок працює одразу.
+
+## Екран лишається заводським
+
+Ми прошиваємо **плату**, а не екран. У принтера два роз'єми для карт пам'яті:
+
+| Роз'єм | Карта | Для чого |
+|---|---|---|
+| у корпусі принтера | **SD** | сюди вставляють карту з `NM1b.bin` |
+| збоку на екрані | microSD | лише для прошивки екрана, **тут не потрібен** |
+
+Екран лишається на заводській прошивці Creality. Вимога та сама, що й у navaismo v1.1.0: комплект Creality **1.0.6 або новіший**, і на платі, і на екрані. Якщо на принтері вже така версія, екран чіпати не треба. Якщо старіша, спершу оновіть обидві частини файлами з сайту Creality: у комплекті є `.bin` для плати й папка `TJC_SET` для екрана.
 
 ## Що вміє сторінка
 
@@ -60,9 +87,10 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 ## Що знадобиться
 
 - Ender-3 V3 SE з платою **C13**. Дивіться на кінець напису CR4NS200320**C13** на екрані принтера (Control → Info) або на самій платі. Якщо там C14, не прошивайте.
-- Заводська прошивка 1.0.6 або новіша. Старішу спершу оновіть файлами з сайту Creality.
+- Заводська прошивка 1.0.6 або новіша, і на платі, і на екрані ([докладніше](#екран-лишається-заводським)).
 - Комп'ютер з Chrome або Edge. У Firefox і Safari сторінка до принтера не під'єднається.
-- USB-кабель з передаванням даних, карта пам'яті до 32 ГБ у FAT32.
+- USB-кабель з передаванням даних.
+- SD-карта до 32 ГБ у FAT32. microSD підійде з перехідником на SD.
 - Штангенциркуль, що показує соті міліметра.
 
 ## Як почати
@@ -75,7 +103,7 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 
 1. Запишіть відповідь принтера на `M503`: після прошивання діятимуть типові значення.
 2. Покладіть `firmware/NM1b.bin` у корінь карти. Іншого файлу `.bin` там бути не має.
-3. Від'єднайте USB, вимкніть принтер, вставте карту у слот принтера, увімкніть і зачекайте хвилину.
+3. Від'єднайте USB, вимкніть принтер, вставте SD-карту в роз'єм у корпусі принтера (не microSD на екрані), увімкніть і зачекайте хвилину.
 4. Поверніть свої значення (`M92`, `M301`, `M304`, `M851` та інші) і виконайте `M500`.
 5. Якщо датчика кінця філаменту немає, виконайте `M412 S0` і `M500`, інакше кожен друк ставатиме на паузу.
 
@@ -159,12 +187,13 @@ Firmware and a browser page that make auto bed leveling on the Creality Ender-3 
 > This is unofficial firmware, not made or supported by Creality, and it may void your warranty. A failed flash or a bad calibration can damage the printer. Do not leave the printer unattended. Everything is provided "as is", without warranty of any kind, and the authors are not liable for any damage or injury. See sections 15 and 16 of the [GPL-3.0 license](LICENSE).
 
 - Download `ender3-v3se-nozzle-map.zip` from the [latest release](https://github.com/username404/ender3-v3se-nozzle-map/releases/latest).
-- Based on [navaismo v1.1.0](https://github.com/navaismo/Ender-3V3-SE). The display firmware stays stock.
+- Based on [navaismo v1.1.0](https://github.com/navaismo/Ender-3V3-SE). It keeps all of its features except power-loss recovery.
+- You flash the mainboard, not the display. Use the SD slot in the printer body, not the microSD slot on the display. The display stays on Creality's stock firmware, 1.0.6 or newer.
 - 7×7 mesh in nozzle coordinates, 5 to 215 mm on both axes.
 - A separate probe-to-nozzle correction table survives every `G29`. Tune it with paper from the printer menu, with `M8021`, or from printed test circles on the page.
 - `M8020` limits where the CR-Touch may touch the bed. A failed `G29` keeps the previous mesh. Power-loss recovery is removed.
 - `index.html` flashes, calibrates and shows the maps over USB in Chrome or Edge. The page is in Ukrainian only.
-- To flash by hand: save the output of `M503`, put `firmware/NM1b.bin` on a FAT32 card, power-cycle with the card in the printer slot, then restore your values. Send `M412 S0` and `M500` if you have no filament sensor, or every print will pause.
+- To flash by hand: save the output of `M503`, put `firmware/NM1b.bin` on a FAT32 card, power-cycle with the card in the printer's SD slot, then restore your values. Send `M412 S0` and `M500` if you have no filament sensor, or every print will pause.
 - Remove `G29` from the slicer start G-code. The saved mesh turns on after `G28`.
 - `python3 source/build.py` rebuilds a bit-identical `NM1b.bin` on Linux x86-64.
 
