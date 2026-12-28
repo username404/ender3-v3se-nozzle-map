@@ -4,6 +4,15 @@
 
 **Лише для плати C13** (повний напис: CR4NS200320C13). На платі C14 стоїть інший процесор (STM32F401), ця прошивка їй не підходить.
 
+> [!WARNING]
+> **Прочитайте перед прошиванням**
+>
+> - Це неофіційна прошивка. Creality її не випускала й не підтримує, а гарантія на принтер може не діяти.
+> - Невдале прошивання або калібрування може пошкодити стіл, сопло чи плату.
+> - Принтер гріється до високих температур. Не лишайте його без нагляду, особливо під час перших запусків.
+> - Перший рух і перший друк робіть, тримаючи руку біля вимикача.
+> - Усе надається «як є», без жодних гарантій. Ви прошиваєте й використовуєте принтер на власний ризик. Автори не відповідають за збитки, пошкодження чи травми. Повні умови: пункти 15 і 16 [ліцензії GPL-3.0](LICENSE).
+
 **[Завантажити останній реліз](https://github.com/username404/ender3-v3se-nozzle-map/releases/latest)** · [English summary](#english)
 
 ![Карта поправок на сторінці](docs/images/4-map.png)
@@ -62,8 +71,6 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 2. Відкрийте `index.html` у Chrome або Edge.
 3. Ідіть за кроками вкладки «Прошити», потім «Калібрувати».
 
-Перший рух і перший друк робіть, стоячи поруч з принтером.
-
 ### Прошити без сторінки
 
 1. Запишіть відповідь принтера на `M503`: після прошивання діятимуть типові значення.
@@ -119,8 +126,6 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 - карта одна: для листа іншої товщини або фактури надрукуйте кружки ще раз;
 - сторінка лише українською.
 
-Ви прошиваєте принтер на власний ризик, без жодних гарантій.
-
 ## Зібрати самому
 
 ```
@@ -150,6 +155,9 @@ python3 source/build.py
 
 Firmware and a browser page that make auto bed leveling on the Creality Ender-3 V3 SE match the nozzle, not just the CR-Touch. **C13 boards only (CR4NS200320C13), not C14.**
 
+> [!WARNING]
+> This is unofficial firmware, not made or supported by Creality, and it may void your warranty. A failed flash or a bad calibration can damage the printer. Do not leave the printer unattended. Everything is provided "as is", without warranty of any kind, and the authors are not liable for any damage or injury. See sections 15 and 16 of the [GPL-3.0 license](LICENSE).
+
 - Download `ender3-v3se-nozzle-map.zip` from the [latest release](https://github.com/username404/ender3-v3se-nozzle-map/releases/latest).
 - Based on [navaismo v1.1.0](https://github.com/navaismo/Ender-3V3-SE). The display firmware stays stock.
 - 7×7 mesh in nozzle coordinates, 5 to 215 mm on both axes.
@@ -160,4 +168,4 @@ Firmware and a browser page that make auto bed leveling on the Creality Ender-3 
 - Remove `G29` from the slicer start G-code. The saved mesh turns on after `G28`.
 - `python3 source/build.py` rebuilds a bit-identical `NM1b.bin` on Linux x86-64.
 
-NM1a was tested on one real printer and in a CPU emulator. NM1b adds a one-line menu cursor fix and was tested in the emulator only. Use it at your own risk. License: GPL-3.0.
+NM1a was tested on one real printer and in a CPU emulator. NM1b adds a one-line menu cursor fix and was tested in the emulator only. License: GPL-3.0.
