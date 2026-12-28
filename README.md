@@ -2,7 +2,7 @@
 
 Прошивка і сторінка для калібрування Creality Ender-3 V3 SE. Один раз підправте висоту сопла папірцем або за надрукованими кружками, і кожне наступне автокалібрування врахує цю правку на всьому столі, до самих країв.
 
-**Лише для плати CR4NS200320C13.** На платі C14 стоїть інший процесор (STM32F401), ця прошивка їй не підходить.
+**Лише для плати C13** (повний напис: CR4NS200320C13). На платі C14 стоїть інший процесор (STM32F401), ця прошивка їй не підходить.
 
 [English summary](#english)
 
@@ -50,7 +50,7 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 
 ## Що знадобиться
 
-- Ender-3 V3 SE з платою **CR4NS200320C13**. Напис видно на екрані принтера (Control → Info) і на самій платі.
+- Ender-3 V3 SE з платою **C13**. Дивіться на кінець напису CR4NS200320**C13** на екрані принтера (Control → Info) або на самій платі. Якщо там C14, не прошивайте.
 - Заводська прошивка 1.0.6 або новіша. Старішу спершу оновіть файлами з сайту Creality.
 - Комп'ютер з Chrome або Edge. У Firefox і Safari сторінка до принтера не під'єднається.
 - USB-кабель з передаванням даних, карта пам'яті до 32 ГБ у FAT32.
@@ -148,7 +148,7 @@ python3 source/build.py
 
 ## English
 
-Firmware and a browser page that make auto bed leveling on the Creality Ender-3 V3 SE match the nozzle, not just the CR-Touch. **CR4NS200320C13 boards only, not C14.**
+Firmware and a browser page that make auto bed leveling on the Creality Ender-3 V3 SE match the nozzle, not just the CR-Touch. **C13 boards only (CR4NS200320C13), not C14.**
 
 - Based on [navaismo v1.1.0](https://github.com/navaismo/Ender-3V3-SE). The display firmware stays stock.
 - 7×7 mesh in nozzle coordinates, 5 to 215 mm on both axes.
