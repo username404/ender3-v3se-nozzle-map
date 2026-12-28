@@ -1,0 +1,1078 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<meta name="description" content="Прошивка NM1 і калібрування столу Ender-3 V3 SE через USB, прямо в браузері">
+<title>Ender-3 V3 SE: карта столу</title>
+<style>
+:root{--bg:#f1f3f2;--card:#fff;--tx:#18201e;--mut:#5f6b67;--bd:#d5dbd8;--ac:#0f766e;--acx:#fff;--er:#b91c1c;--ok:#15803d;--wn:#b45309;--log:#101614;--logt:#b7e4d6}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1312;--card:#161d1b;--tx:#e3ebe8;--mut:#8f9f9a;--bd:#2b3733;--ac:#2dd4bf;--acx:#06201c;--er:#f87171;--ok:#4ade80;--wn:#fbbf24;--log:#0a0f0e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 16px;background:var(--card);position:sticky;top:0;z-index:5}
+h1{font-size:16px;margin:0 auto 0 0;font-weight:650}
+h2{font-size:18px;line-height:1.3;margin:0 0 6px;font-weight:650;display:flex;align-items:center;gap:10px}
+h2 i{font-style:normal;font-size:15px;width:28px;height:28px;border-radius:50%;background:var(--ac);color:var(--acx);display:grid;place-items:center;flex:none}
+p{margin:6px 0;max-width:72ch}
+#tabs{display:flex;gap:4px;padding:0 16px;background:var(--card);border-bottom:1px solid var(--bd);overflow-x:auto}
+#tabs button{border:0;background:none;border-radius:0;padding:10px 14px;border-bottom:3px solid transparent;color:var(--mut);white-space:nowrap;font-weight:600}
+#tabs button.on{color:var(--tx);border-color:var(--ac)}
+.page{display:none;max-width:860px;margin:0 auto;padding:16px}.page.on{display:block}.page.wide{max-width:1400px}.warn.wide{max-width:828px;margin:12px auto}
+.cols{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+@media(max-width:760px){.cols,.two{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:16px;margin-bottom:14px}
+button,select,input,textarea,.fbtn{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px 11px;max-width:100%}
+input[type=number]{width:84px}
+button,.fbtn{cursor:pointer}button:hover:not(:disabled),.fbtn:hover{border-color:var(--ac)}button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
+button.dng{color:var(--er)}#bStop:disabled{display:none}#bStop{border-color:var(--er);font-weight:650}
+.fbtn{display:inline-block}.fbtn input{position:absolute;width:1px;height:1px;opacity:0}.fbtn:focus-within{outline:2px solid var(--ac)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
+textarea{width:100%;font:13px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
+.row{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mut)}.dot.on{background:var(--ok)}
+#st{color:var(--mut)}
+#log{height:300px;overflow:auto;background:var(--log);color:var(--logt);font:12px/1.4 ui-monospace,Consolas,monospace;padding:8px;border-radius:4px;white-space:pre-wrap}
+#log .tx{color:#7dd3fc}#log .err{color:#fca5a5}#log .inf{color:#fcd34d}
+canvas{display:block;width:100%;height:auto}#tcv{cursor:crosshair;border-radius:4px}#mC{max-width:640px;margin:8px 0}
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}.maps canvas{aspect-ratio:1;max-width:460px}
+.cap{font-weight:600;margin-bottom:4px}.bar{height:8px;border-radius:2px;background:linear-gradient(90deg,rgb(59,130,246),rgb(236,238,242),rgb(239,68,68));margin-top:2px;max-width:460px}
+.lg{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);max-width:460px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:10px}
+.stats div{border-left:3px solid var(--ac);padding-left:8px}.stats b{display:block;font-variant-numeric:tabular-nums}.stats span{font-size:12px;color:var(--mut)}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}.tw table{width:100%}
+th,td{text-align:left;padding:5px 14px 5px 0;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mut);font-weight:500;font-size:13px}
+tr.r{cursor:pointer}tr.r:hover,tr.sel{background:var(--bg)}
+.tw{overflow-x:auto;max-height:260px}#trend,#ztr{width:100%}
+.hint{color:var(--mut);font-size:13px}
+.pg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:8px 0}.pg label{font-size:13px;color:var(--mut);display:block}.pg input,.pg select{width:100%}
+.cols .pg{grid-template-columns:repeat(4,1fr);gap:6px}
+progress{width:100%;accent-color:var(--ac);margin-top:6px}
+[hidden]{display:none!important}body.nm .sto,body:not(.nm) .nmo{display:none!important}
+summary{cursor:pointer;color:var(--ac);padding:4px 0}
+ul,ol.pl{margin:6px 0;padding-left:22px}.pl li{margin:4px 0}.il{font-weight:600;display:inline!important;cursor:text!important}
+#steps{list-style:none;padding:0;margin:10px 0 0}#steps>li{border-left:3px solid var(--bd);padding:5px 0 11px 14px}
+#steps>li.on{border-color:var(--ac)}#steps>li.done{border-color:var(--ok)}#steps>li>b{display:block;cursor:pointer;font-weight:600}#steps>li.on>b{font-size:17px}#steps .bd{display:none;max-width:72ch}#steps>li.on .bd{display:block}
+#steps>li.done>b::after{content:" ✓";color:var(--ok)}
+.res{white-space:pre-wrap;margin:8px 0;font-weight:500}.res:empty{display:none}.res.ok{color:var(--ok)}.res.er{color:var(--er)}
+.warn,.ok-box{border-left:3px solid var(--wn);padding:6px 10px;margin:8px 0;background:var(--bg)}.ok-box{border-color:var(--ok)}#calN:empty{display:none}#calN{background:var(--card);margin:0 0 14px}
+.cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px;margin:10px 0}.cg label{display:flex;align-items:center;gap:8px}.cg b{min-width:1.3em}.cg .hint{flex:1}
+#nPlan{border-color:var(--ac);scroll-margin-top:72px}#nPC{margin:12px 0}#nTab input{width:88px}#nTab td{padding:2px;border:0}
+.seg{display:inline-flex;border:1px solid var(--bd);border-radius:8px;overflow:hidden;margin-bottom:12px}.seg button{border:0;border-radius:0}.seg button.on{background:var(--ac);color:var(--acx);font-weight:600}
+h2.big{font-size:20px;margin-bottom:0}.mleg{display:flex;gap:8px 24px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mut)}.grad{display:flex;align-items:center;gap:8px}.grad em{width:130px;height:12px;border-radius:3px}
+.dash{display:inline-block;width:26px;border-top:2px dashed var(--tx);vertical-align:middle;margin-right:8px}
+.acts>div{display:grid;grid-template-columns:180px 1fr;gap:12px;align-items:center;margin:8px 0}.acts>div>*:first-child{justify-self:start}.acts span{color:var(--mut);font-size:14px}@media(max-width:560px){.acts>div{grid-template-columns:1fr;gap:4px}}
+.fbtn:has(input:disabled){opacity:.45;cursor:default}
+</style></head><body>
+<header>
+  <h1>Ender-3 V3 SE · карта столу</h1>
+  <span class="dot" id="dot"></span><span id="st">не підключено</span><span class="hint" id="fwv"></span>
+  <button id="bStop" disabled class="dng">Стоп</button>
+  <button class="pri" id="bConn">Підключитись</button>
+</header>
+<nav id="tabs"><button data-t="flash">1. Прошити</button><button data-t="cal">2. Калібрувати</button><button data-t="map">3. Карта</button><button data-t="tools">Інструменти</button></nav>
+<div class="warn wide" id="noSer" hidden>Цей браузер не вміє працювати з принтером через USB. Відкрийте файл у Chrome або Edge на комп'ютері.</div>
+
+<div class="page" id="p-flash">
+  <section>
+    <h2>Що дає ця прошивка</h2>
+    <ul class="pl"><li>Принтер знає висоту всього столу до самих країв: 49 точок замість сітки, що до країв не доходить.</li><li>Поправки «щуп → сопло» зберігаються окремо. Наступні автокалібрування їх не стирають.</li><li>Відновлення друку після зникнення світла прибрано.</li></ul>
+    <p class="hint">Знадобляться: комп'ютер з Chrome або Edge, USB-кабель до принтера, карта пам'яті до 32 ГБ. Прошивка екрана лишається заводською.</p>
+  </section>
+  <section id="asst">
+    <h2>Кроки</h2>
+    <div class="ok-box" id="aHave" hidden>У принтері вже стоїть нова прошивка. <button data-go="cal">Перейти до калібрування</button></div>
+    <div class="ok-box" id="aOld" hidden>У принтері NM1, а в архіві вже NM1b: там виправлено курсор меню після ручної правки точок. Потрібні лише кроки 3, 4 і 5. Налаштування й поправки залишаться в принтері, а копію поправок можна зберегти на вкладці «Карта». <button id="aUp">Оновити</button></div>
+    <ol id="steps">
+<li data-s="0"><b>1. Перевірити, чи підходить принтер</b><div class="bd">Прошивка лише для <u>Ender-3 V3 SE з платою C13</u>. На екрані принтера відкрийте Control → Info і знайдіть версію плати. Такий самий напис є на самій платі, під дном принтера.
+ <ul><li><b class="il">CR4NS200320C13</b>: підходить.</li><li><b class="il">CR4NS200320C14</b>: не підходить, далі не йдіть. Там інший процесор.</li><li>Заводська прошивка має бути 1.0.6 або новіша. Старішу спершу оновіть файлами з сайту Creality.</li></ul>
+ <div class="row"><button class="pri" id="aFit">У мене C13</button></div></div></li>
+<li data-s="1"><b>2. Зберегти поточні налаштування</b><div class="bd">З'єднайте принтер із комп'ютером, натисніть «Підключитись» угорі й виберіть порт. Потім кнопку нижче: сторінка збереже ваші налаштування у файл.
+ <div class="row"><button class="pri" id="aSave">Зберегти налаштування</button></div>
+ <details><summary>Порту немає у списку або він не відкривається</summary><ul><li>закрийте Cura, Pronterface та інші програми, що працюють із принтером;</li><li>спробуйте інший кабель: деякі лише заряджають;</li><li>у Windows може знадобитись драйвер CH340.</li></ul></details>
+ <details><summary>Уже є збережений файл</summary><div class="row"><input type="file" id="aLoad" accept=".json"></div></details></div></li>
+<li data-s="2"><b>3. Підготувати карту пам'яті</b><div class="bd">Виберіть <b class="il">firmware/NM1b.bin</b> з архіву. Сторінка перевірить, що файл цілий.
+ <div class="row"><input type="file" id="aBin" accept=".bin"></div>
+ <ul><li>карта до 32 ГБ, формат FAT32;</li><li>у корені карти лише <u>один</u> файл .bin;</li><li>якщо прошиваєте повторно, дайте файлу нове ім'я, інакше принтер його пропустить.</li></ul>
+ <div class="row"><button class="pri" id="aCard">Файл на карті</button></div></div></li>
+<li data-s="3"><b>4. Прошити</b><div class="bd"><ol class="pl"><li>Натисніть «Відключитись» угорі й від'єднайте USB, щоб плата знеструмилась повністю.</li><li>Вимкніть принтер, вставте карту у слот <u>принтера</u>, не екрана.</li><li>Увімкніть і зачекайте хвилину. Живлення не вимикайте.</li><li>Вимкніть, вийміть карту, видаліть з неї .bin, увімкніть і під'єднайте USB.</li></ol>
+ <div class="hint">Якщо екран не ожив, це ще не поломка: завантажувач на платі лишається. Повторіть з іншим ім'ям файлу або прошийте firmware/stock-v110.bin.</div><div class="row"><button class="pri" id="aFl">Прошито, принтер увімкнено</button></div></div></li>
+<li data-s="4"><b>5. Перевірити нову прошивку</b><div class="bd">Знову натисніть «Підключитись» угорі.<div class="row"><button class="pri" id="aChk">Перевірити</button></div></div></li>
+<li data-s="5"><b>6. Повернути налаштування</b><div class="bd">Після прошивання діють типові значення. Сторінка поверне ваші й звірить кожен рядок.
+ <div class="row"><label>Датчик кінця філаменту <select id="aFil"><option value="0">немає (так із заводу)</option><option value="1">встановлено</option></select></label></div>
+ <div class="hint">Якщо датчика немає, а тут вибрано «встановлено», принтер ставитиме кожен друк на паузу.</div>
+ <div class="row"><button class="pri" id="aRes">Повернути налаштування</button></div></div></li>
+<li data-s="6"><b>7. Перший рух</b><div class="bd">Стіл порожній, рука на вимикачі. Якщо щось гуркотить або сопло йде в стіл, вимикайте живлення.<div class="row"><button class="pri" id="aHome">Перевірити температури й рушити додому</button></div></div></li>
+<li data-s="7"><b>8. Відкалібрувати</b><div class="bd">Прошивання завершено. Тепер принтер треба познайомити зі столом.<div class="row"><button class="pri" data-go="cal">Перейти до калібрування</button></div></div></li>
+    </ol>
+    <div class="res" id="aOut"></div>
+  </section>
+  <section><details><summary>Як повернути попередню прошивку</summary><p>Прошийте <b class="il">firmware/stock-v110.bin</b> так само (кроки 3 і 4), потім виконайте кроки 5 і 6 та вирівнювання столу з меню принтера. Це версія navaismo v1.1.0; заводську Creality візьміть на сайті Creality.</p></details></section>
+</div>
+
+<div class="page" id="p-cal">
+  <div class="warn" id="calN"></div>
+  <section class="nmo">
+    <h2><i>1</i>Виміряти стіл</h2>
+    <p>Лист чистий і сухий, на соплі немає краплі пластику. CR-Touch обійде 49 точок.</p>
+    <div class="row"><label>Стіл, ° <input id="aT" type="number" value="60" min="0" max="100"></label><label>Прогрів, хв <input id="aSoak" type="number" value="5" min="0" max="30"></label><button class="pri cn" id="aMap" disabled>Прогріти й виміряти</button></div>
+    <div class="res" id="calOut"></div>
+    <p class="hint">Ставте ту температуру, з якою друкуєте. Прогрів потрібен, щоб нагрівся весь стіл, а не лише датчик під ним. Якщо просто переставили принтер, цього кроку досить.</p>
+  </section>
+  <section id="tSec">
+    <h2><i>2</i>Надрукувати кружки</h2>
+    <p>Тонкі кружки в один шар покажуть, де сопло зависоко чи занизько. Решітка між ними допоможе зняти їх одним аркушем.</p>
+    <div class="two"><div><canvas id="tcv" width="660" height="660"></canvas><div class="hint">Низ картинки: передній край столу. Клік додає або прибирає кружок.</div></div>
+    <div>
+      <div class="row"><label>Сопло, ° <input id="tN" type="number" value="205"></label><label>Стіл, ° <input id="tB" type="number" value="60"></label></div>
+      <div class="row"><button class="pri" id="tPrint" disabled>Друкувати</button></div><div class="res ok" id="tTxt"></div>
+      <p class="hint">Температури для PLA. Під час друку не закривайте вкладку. Якщо сопло дере лист, тисніть «Стоп» угорі.</p>
+      <div class="row"><button id="tGrid">Розставити 9 рівномірно</button><button id="tClr">Прибрати всі</button></div>
+      <details><summary>Більше налаштувань</summary><div class="pg">
+        <label>Ø кружка, мм<input id="tD" type="number" value="24" min="12" max="40"></label><label>Крок штриховки<input id="tH" type="number" value="0.42" step="0.02" min="0.38" max="1"></label>
+        <label>Швидкість, мм/с<input id="tV" type="number" value="25" min="10" max="60"></label><label>Клітинок решітки<input id="tG" type="number" value="4" min="2" max="8"></label></div>
+        <div class="row"><button id="tAuto">Кружки в найнерівніших місцях</button><button id="tFile">Зберегти .gcode для карти пам'яті</button><button class="cn" id="nSnap" disabled>Друкував із файлу .gcode</button></div></details>
+    </div></div>
+  </section>
+  <section class="nmo" id="nFix">
+    <h2><i>3</i>Поміряти й виправити</h2>
+    <p>Зніміть кружки й поміряйте штангенциркулем: у 2–3 місцях ближче до середини кожного. Потрібно щонайменше 3 кружки, порожнє поле не враховується.</p>
+    <div id="nInfo"></div>
+    <div class="cg" id="nCirc"></div>
+    <div id="nAsk">
+    <div class="row"><label>Який вигляд мають кружки? <select id="nLook"><option value="num">не знаю, рахуй за товщиною</option><option value="ok">гладкі, лінії злились, тримаються</option><option value="ridge">гребені або шорсткі під пальцем</option><option value="gap">щілини між лініями або відстають</option></select></label></div>
+    <div class="row" id="nNormR"><label>Правильна товщина, мм <input id="nNorm" type="number" step="0.01" min="0.1" max="0.4"></label></div>
+    <p class="hint" id="nLookH"></p>
+    <div class="row"><button class="pri cn" id="nCalc" disabled>Порахувати зміни</button></div></div>
+  </section>
+  <div class="nmo" id="slotCal"><section id="nPlan" hidden>
+    <h2 id="nPT">Що зміниться</h2>
+    <div id="nPN"></div>
+    <div class="two" id="nMaps"><div><div class="cap">Зміна висоти сопла, мм</div><canvas id="nD"></canvas></div><div><div class="cap">Поправки після запису, мм</div><canvas id="nA"></canvas></div></div>
+    <table id="nPC"></table>
+    <div class="row" id="nMeshR" hidden><label><input type="checkbox" id="nMesh"> Відновити й стару форму столу з файлу (зазвичай не треба: її міряє автокалібрування)</label></div>
+    <div class="row"><button class="pri cn" id="nGo" disabled>Записати в принтер</button><button id="nNo">Не записувати</button><button class="cn" id="nUndo" disabled hidden>Повернути як було</button></div>
+    <div class="res" id="nRes"></div>
+  </section></div>
+  <section class="nmo">
+    <h2>Коли готово</h2>
+    <p>Кружки гладкі, лінії злились, товщина всюди однакова з точністю до 0,02 мм. Якщо перша правка була великою, повторіть кроки 2 і 3.</p>
+    <p>Далі перед друком нічого робити не треба: карту принтер вмикає сам. У слайсері лише гляньте стартовий G-code: якщо там є <b class="il">G29</b>, приберіть цей рядок, інакше принтер мірятиме стіл перед кожним друком.</p>
+  </section>
+</div>
+
+<div class="page" id="p-map">
+  <section class="nmo">
+    <div class="seg" id="mSeg"><button data-m="corr">Поправки</button><button data-m="shape">Форма столу</button><button data-m="sum">Разом</button></div>
+    <h2 class="big" id="mT">Карти ще немає</h2><p class="hint" id="mS">Підключіть принтер і виміряйте стіл на вкладці «Калібрувати».</p>
+    <canvas id="mC" hidden></canvas>
+    <div class="mleg" id="mL" hidden><span class="grad" id="mG"></span><span><i class="dash"></i>у рамці щуп міряє сам, поза нею прошивка дораховує</span></div>
+    <div class="row"><button class="cn" id="nShow" disabled>Зчитати з принтера</button><button id="mPng" hidden>Зберегти картинку</button><span class="hint" id="mW"></span></div>
+  </section>
+  <div class="nmo" id="slotMap"></div>
+  <section class="nmo">
+    <h2>Змінити поправки</h2>
+    <p class="hint">Кожна дія спершу показує, що зміниться, і нічого не пише без вашого підтвердження. Перед записом сторінка зберігає копію у файл.</p>
+    <div class="acts">
+      <div><button class="cn" id="nSmooth" disabled>Згладити</button><span>Прибрати випадкові стрибки між сусідніми точками, загальну форму лишити.</span></div>
+      <div><button class="cn" id="nBak" disabled>Копія у файл</button><span>Зберегти поправки, форму столу й Z-offset.</span></div>
+      <div><label class="fbtn">Відновити з файлу<input type="file" id="nFile" accept=".gcode,.txt" class="cn" disabled></label><span>Повернути поправки з копії. Копія з іншого принтера не підійде.</span></div>
+      <div><button class="cn dng" id="nClr" disabled>Обнулити всі</button><span>Почати з чистого аркуша, наприклад після ремонту.</span></div>
+    </div>
+    <details id="nManD"><summary>Правити точки вручну</summary><div class="tw" style="max-height:none"><table id="nTab" class="big"></table></div><p class="hint">Більше значення: сопло вище. Верхній рядок: задній край столу.</p><div class="row"><button class="cn" id="nMan" disabled>Показати зміни</button></div></details>
+  </section>
+  <section class="sto"><p>Карта поправок працює лише з прошивкою NM1. <button data-go="flash">Перейти до прошивання</button></p><p class="hint">Сітку штатної прошивки видно на вкладці «Інструменти».</p></section>
+</div>
+
+<div class="page wide" id="p-tools">
+<p class="hint">Для тих, хто знає команди принтера. Для звичайного калібрування ця вкладка не потрібна.</p>
+<div class="cols"><div>
+  <section>
+    <h2>Послідовність команд</h2>
+    <div class="row"><select id="preset" style="flex:1"></select><button id="bDelP" class="dng" title="Видалити пресет">Видалити</button></div>
+    <textarea id="seq" rows="7" spellcheck="false"></textarea>
+    <div class="hint">Одна команда на рядок, після «;» — коментар. Наступна команда йде після відповіді «ok».</div>
+    <div class="row">
+      <button class="pri" id="bRun" disabled>Запустити</button>
+      <input id="pname" placeholder="Назва пресету" style="flex:1;min-width:120px"><button id="bSaveP">Зберегти пресет</button>
+    </div>
+  </section>
+  <section>
+    <h2>Термінал</h2>
+    <div class="row"><label>Швидкість порту <select id="baud"><option>115200</option><option>250000</option><option>57600</option></select></label></div>
+    <div id="log"></div>
+    <div class="row"><input id="cmd" placeholder="Команда, напр. M114" style="flex:1" disabled><button id="bSend" disabled>Надіслати</button><button id="bClr">Очистити</button></div>
+  </section>
+  <section>
+    <h2 id="dh">Густий замір → сітка 6×6</h2>
+    <div class="pg">
+      <label>L (X від)<input id="pL" type="number" value="15"></label>
+      <label>R (X до)<input id="pR" type="number" value="195"></label>
+      <label>F (Y від)<input id="pF" type="number" value="15"></label>
+      <label>B (Y до)<input id="pB" type="number" value="205"></label>
+    </div>
+    <div class="pg" style="margin-top:6px">
+      <label>Густота<select id="pN"><option value="11">11×11</option><option value="21">21×21</option></select></label>
+      <label>Замірів у точці<input id="pK" type="number" min="1" max="9" value="1"></label>
+      <label>Стіл, ° (0 — не гріти)<input id="pT" type="number" min="0" max="110" value="60"></label>
+    </div>
+    <div class="row" id="rApply"><label><input type="checkbox" id="pApply"> Одразу записати в принтер</label></div>
+    <div class="row" id="rZone" hidden><button id="bZone" disabled>Зберегти зону CR-Touch у принтер</button><button id="bDClr" disabled>Прибрати детальну карту</button></div>
+    <div class="row"><button class="pri" id="bPrec" disabled>Виміряти</button><button id="bApply" disabled>Записати вибраний замір у принтер</button><button id="bBak" disabled>Копія поточної сітки у файл</button></div>
+    <progress id="pbar" hidden value="0" max="121"></progress><div class="hint" id="ptxt"></div>
+    <p class="hint" id="dn" hidden>L R F B — де CR-Touch можна торкатись столу (діє і для вирівнювання з меню). Густий замір знаходить дрібні нерівності між вузлами. «Записати» додає їх у принтер окремим шаром, сама сітка й поправки не змінюються. Спершу зробіть звичайне автокалібрування.</p>
+    <p class="hint" id="do">Замір (G30) сітку в пам'яті не змінює. Після кожного ряду перевіряється контрольна точка в центрі, дрейф віднімається. 36 вузлів прошивки підбираються методом найменших квадратів. Запис у принтер: копія старої сітки у файл, G29 (задає межі й сам зберігає свою сітку), M421 ×36, перевірка, M500.</p>
+  </section>
+  <section>
+    <h2>Імпорт</h2>
+    <details><summary>Додати калібрування з тексту логу</summary>
+      <textarea id="paste" rows="5" placeholder="Вставте вивід G29 (з рядками «Bed X…» і «Bilinear Leveling Grid»)"></textarea>
+      <div class="row"><input type="datetime-local" id="pdt"><button id="bParse">Розібрати й зберегти</button></div>
+    </details>
+    <div class="row"><button id="bExp">Експорт історії (JSON)</button><label class="hint">Імпорт: <input type="file" id="fImp" accept=".json"></label></div>
+  </section>
+</div><div>
+  <section>
+    <h2 id="mt">Результат калібрування</h2>
+    <div class="row"><label>Порівняти з <select id="base"></select></label><span class="hint">червоне — поверхня вище, синє — нижче (за конвенцією Marlin)</span></div>
+    <div class="maps" id="mFW" hidden><div><div class="cap">Результат (виміряно)</div><canvas id="cA0" width="420" height="420"></canvas><div class="bar"></div><div class="lg" id="lgA0"></div></div><div><div class="cap">Сітка після інтерполяції</div><canvas id="cW" width="420" height="420"></canvas><div class="bar"></div><div class="lg" id="lgW"></div></div><div><div class="cap">Різниця (вимір − принтер)</div><canvas id="cR" width="420" height="420"></canvas><div class="bar"></div><div class="lg" id="lgR"></div></div></div>
+    <div class="maps" id="maps">
+      <div><div class="cap" id="capA">—</div><canvas id="cA" width="420" height="420"></canvas><div class="bar"></div><div class="lg" id="lgA"></div></div>
+      <div id="wB" hidden><div class="cap" id="capB">—</div><canvas id="cB" width="420" height="420"></canvas><div class="bar"></div><div class="lg" id="lgB"></div></div>
+      <div id="wD" hidden><div class="cap">Різниця (вибране − база)</div><canvas id="cD" width="420" height="420"></canvas><div class="bar"></div><div class="lg" id="lgD"></div></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <p class="hint" id="note"></p>
+  </section>
+  <section class="sto">
+    <h2>Правка сітки після друку</h2>
+    <div class="row"><button id="eRead" disabled>Зчитати сітку з принтера</button><span class="hint" id="eH">Межі, з якими її знято:</span></div>
+    <div class="pg" id="eG"><label>L<input id="eL" type="number" value="15"></label><label>R<input id="eR" type="number" value="195"></label><label>F<input id="eF" type="number" value="15"></label><label>B<input id="eB" type="number" value="205"></label></div>
+    <div class="row"><label>Задана товщина шару, мм <input id="eT" type="number" step="0.01" value="0.20" style="width:80px"></label></div>
+    <div id="eCirc"></div>
+    <div class="row"><button id="eCalc" disabled>Перерахувати за товщиною</button></div>
+    <div class="hint" id="eInfo"></div>
+    <div class="row"><button id="eZ" hidden></button></div>
+    <div class="tw" style="max-height:none"><table id="eTab"></table></div>
+    <div class="row"><button class="pri" id="eWrite" disabled>Записати в принтер</button></div>
+    <p class="hint">Більше значення — сопло вище. Верхній рядок таблиці — задній край. Вузли можна змінювати й вручну. Перед записом стара сітка зберігається у файл.</p>
+  </section>
+  <section>
+    <h2>Зміни з часом</h2>
+    <div class="row"><select id="metric">
+      <option value="range">Діапазон (макс − мін), мм</option><option value="flat">Рівність після вилучення нахилу, мм</option>
+      <option value="tx">Нахил по X (лівий→правий край), мм</option><option value="ty">Нахил по Y (передній→задній край), мм</option>
+      <option value="mean">Середнє, мм</option><option value="sd">Стандартне відхилення, мм</option></select></div>
+    <canvas id="trend" width="800" height="220"></canvas>
+  </section>
+  <section>
+    <h2>Z-offset зонда (M851) у часі</h2>
+    <div class="row"><button id="bZr" disabled>Зчитати з принтера</button><input id="zIn" type="number" step="0.01" placeholder="напр. -1.20" style="width:110px"><button id="bZs" disabled>Встановити (M851 + M500)</button><button id="bZm">Записати вручну</button></div>
+    <canvas id="ztr" width="800" height="220" style="width:100%;height:auto;display:block"></canvas>
+    <div class="tw" style="max-height:150px"><table><thead><tr><th>Дата і час</th><th>Z-offset, мм</th><th>Джерело</th><th></th></tr></thead><tbody id="zhist"></tbody></table></div>
+    <p class="hint">Z-offset зчитується автоматично перед кожним калібруванням і запам'ятовується разом із ним. Якщо у двох сіток, що порівнюються, він різний, під картами з'явиться примітка.</p>
+  </section>
+  <section>
+    <h2>Історія (зберігається в цьому браузері)</h2>
+    <div class="tw"><table><thead><tr><th>Дата і час</th><th>Тип</th><th>Діапазон</th><th>Нахил X</th><th>Нахил Y</th><th>Нотатка</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
+    <p class="hint" id="empty">Поки порожньо: підключіться до принтера й запустіть «Хом + калібрування».</p>
+  </section>
+</div></div></div>
+<script>
+const $=s=>document.querySelector(s);
+const KEY='e3v3se_cal_v1',PK='e3v3se_presets_v3';
+const DEFAULT=[
+ {n:'Хом',c:'G28'},
+ {n:'G29 15 мм (ПЕРЕЗАПИСУЄ сітку)',c:'G28\nG29 L15 R195 F15 B205 V4'},
+ {n:'Показати збережену сітку (без запису)',c:'M420 V'},
+ {n:'Автокалібрування, нова прошивка',c:'M190 S60\nG28\nG29'},
+ {n:'Поправки датчик → сопло, нова прошивка',c:'M8020\nM8021'}];
+/* Геометрія сітки: штатна прошивка 6x6 або «карта сопла» 7x7 по всьому столу */
+let GEO={nm:false,n:6};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){log('Не вдалось записати в пам\'ять браузера: '+e,'err')}};
+let recs=load(KEY,[]),presets=load(PK,DEFAULT),view=null,baseId='';
+const fmt=t=>new Date(t).toLocaleString('uk-UA',{dateStyle:'short',timeStyle:'medium'});
+const sg=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(3);
+const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const kind=r=>r.type||'g29',sameDim=(a,b)=>a.grid.length===b.grid.length&&a.grid[0].length===b.grid[0].length;
+
+/* ---------- лог ---------- */
+function log(t,cls){const l=$('#log'),d=document.createElement('div');if(cls)d.className=cls;d.textContent=t;l.appendChild(d);while(l.childNodes.length>800)l.firstChild.remove();l.scrollTop=l.scrollHeight}
+
+/* ---------- послідовний порт ---------- */
+const cn=v=>document.querySelectorAll('.cn').forEach(e=>e.disabled=v);
+let port,reader,writer,waiter=null,buf=[],abort=false,running=false,printing=false;
+const enc=new TextEncoder();
+function setConn(on){$('#dot').classList.toggle('on',on);$('#st').textContent=on?'підключено':'не підключено';$('#bConn').textContent=on?'Відключитись':'Підключитись';
+ ['#bRun','#bPrec','#bApply','#bBak','#bZr','#bZs','#cmd','#bSend','#tPrint','#eRead','#eWrite','#eCalc','#bZone','#bDClr','#aSave','#aChk','#aRes','#aHome','#aMap'].forEach(s=>$(s).disabled=!on||running);cn(!on||running);$('#baud').disabled=on;if(!on)running=false}
+async function connect(){
+ if(!('serial' in navigator)){alert('Потрібен Chrome або Edge (Web Serial API). Відкрийте цей файл у ньому.');return}
+ try{port=await navigator.serial.requestPort();await port.open({baudRate:+$('#baud').value});}catch(e){log('Не вдалось підключитись: '+e.message,'err');return}
+ reader=port.readable.getReader();writer=port.writable.getWriter();dirty=dead=false;booting=true;setConn(true);log('Порт відкрито, '+$('#baud').value+' бод','inf');readLoop();busy();setTimeout(async()=>{try{await detect();if(GEO.nm&&GEO.valid)await readState()}catch(e){log('Прошивку не визначено: '+e.message,'err');if(writer){$('#fwv').textContent='принтер не відповідає';alert('Порт відкрито, але принтер не відповідає. Перевірте, чи вибрано той порт, чи увімкнено принтер, і під\'єднайтесь ще раз.')}}booting=false;idle();calNote()},1500)}
+async function readLoop(){
+ const dec=new TextDecoder();let part='';
+ try{while(true){const {value,done}=await reader.read();if(done)break;
+   part+=dec.decode(value,{stream:true});const p=part.split(/\r?\n/);part=p.pop();p.forEach(onLine)}}
+ catch(e){log('Помилка читання: '+e.message,'err')}
+ finally{try{reader.releaseLock();writer.releaseLock();await port.close()}catch(e){}
+  const hot=running&&!closing;writer=null;booting=closing=false;$('#fwv').textContent='';if(waiter){waiter.rej(new Error('Порт закрито'));waiter=null}setConn(false);log('Порт закрито','inf');calNote();if(hot)setTimeout(()=>alert('Зв\'язок із принтером зник під час роботи. Нагрів міг лишитись увімкненим: гляньте на екран принтера або вимкніть його.'),0)}}
+let closing=false;
+async function disconnect(){if(running&&!confirm('Принтер зайнятий. Якщо відключитись зараз, нагрів може лишитись увімкненим. Краще спершу «Стоп». Відключитись?'))return;closing=true;abort=true;try{await reader.cancel()}catch(e){}}
+window.addEventListener('beforeunload',e=>{if(running&&writer){e.preventDefault();e.returnValue=''}});
+function onLine(l){
+ lastRx=Date.now();{const m=l.match(/SYNC\d+$/);if(m){seen=m[0];return}}
+ if(/^start$/.test(l.trim())){dead=false;if(running&&waiter&&!booting){const w=waiter;waiter=null;abort=true;w.rej(new Error('принтер перезавантажився'))}}
+ if(/^echo:busy/.test(l)){$('#st').textContent='принтер працює…';return}
+ if(!l.trim())return;
+ buf.push(l);log(l,/^(Error|!!)/.test(l)?'err':'');
+ if(/Printer halted|kill\(\)/i.test(l)){dead=true;abort=true;if(waiter){waiter.rej(new Error(HALT));waiter=null}return}
+ if(/^ok\b/.test(l)&&waiter){const w=waiter;waiter=null;w.res(buf);$('#st').textContent='підключено'}}
+let dirty=false,dead=false,lastRx=0,seen='',stops=0;
+const HALT='принтер аварійно зупинився. Вимкніть його, увімкніть і під\'єднайтесь знову';
+function raw(c){return new Promise(async(res,rej)=>{buf=[];waiter={res,rej};log('> '+c,'tx');
+ try{await writer.write(enc.encode(c+'\n'))}catch(e){waiter=null;rej(e)}})}
+// Після зупинки в черзі принтера лишаються зайві «ok». Мітка M118 показує, де починаються відповіді на нові команди
+async function resync(){
+ for(let k=0;k<4;k++){const tok='SYNC'+Date.now()+k;seen='';lastRx=Date.now();if(!writer)throw new Error('Порт закрито');
+  await writer.write(enc.encode('M118 '+tok+'\n'));
+  while(writer&&!dead&&seen!==tok&&Date.now()-lastRx<8000)await new Promise(r=>setTimeout(r,60));
+  if(dead)throw new Error(HALT);if(!writer)throw new Error('Порт закрито');
+  if(seen===tok){await new Promise((res,rej)=>{const t=setTimeout(()=>{waiter=null;res()},1500);waiter={res:v=>{clearTimeout(t);res(v)},rej:e=>{clearTimeout(t);rej(e)}}});dirty=false;return}}
+ throw new Error('принтер не відповідає')}
+async function send(c){if(dead)throw new Error(HALT);if(!writer)throw new Error('принтер не підключено');if(dirty)await resync();return raw(c)}
+
+async function sendT(c,ms){let t;const p=send(c),w=waiter;const to=new Promise((_,rej)=>{t=setTimeout(()=>{if(waiter===w)waiter=null;rej(new Error('немає відповіді на '+c))},ms)});p.catch(()=>{});
+ try{return await Promise.race([p,to])}finally{clearTimeout(t)}}
+let FWV='',MT='',booting=false;
+async function detect(){
+ let o=null,late=false;for(let k=0;k<3&&!o;k++)try{if(k)dirty=false;o=await sendT('M115',4000);if(!o.some(l=>/FIRMWARE_NAME/.test(l))){o=null;late=true}}catch(e){late=true;if(k===2)throw e}
+ if(!o)throw new Error('немає відповіді');if(late)dirty=true;
+ FWV=((o||[]).join(' ').match(/FIRMWARE_NAME:\s*Marlin\s+(\S+)/)||[])[1]||'?';
+ MT=((o||[]).join(' ').match(/MACHINE_TYPE:\s*(.+?)\s+EXTRUDER_COUNT/)||[])[1]||'';
+ const r=(await sendT('M8020',5000)).join(' ');setGeo(r);return FWV}
+function setGeo(r){
+ const m=r.match(/NOZZLE_MAP V1 GRID (\d+) \d+ SUB (\d+) X0 ([-\d.]+) Y0 ([-\d.]+) DX ([-\d.]+) DY ([-\d.]+) L([-\d.]+) R([-\d.]+) F([-\d.]+) B([-\d.]+) VALID (\d) DETAIL (\d) ROOM (\d)/);
+ if(m){const v=m.slice(1).map(Number);GEO={nm:true,n:v[0],x0:v[2],y0:v[3],dx:v[4],dy:v[5],L:v[6],R:v[7],F:v[8],B:v[9],valid:!!v[10],detail:!!v[11],room:!!v[12]};
+  $('#pL').value=GEO.L;$('#pR').value=GEO.R;$('#pF').value=GEO.F;$('#pB').value=GEO.B;
+  $('#eL').value=GEO.x0;$('#eR').value=GEO.x0+GEO.dx*(GEO.n-1);$('#eF').value=GEO.y0;$('#eB').value=GEO.y0+GEO.dy*(GEO.n-1)}
+ else GEO={nm:false,n:6};
+ const nm=GEO.nm;document.body.classList.toggle('nm',nm);store('e3v3se_nm_v1',nm?1:2);$('#rApply').hidden=nm;$('#rZone').hidden=!nm;$('#dn').hidden=!nm;$('#do').hidden=nm;$('#eH').hidden=$('#eG').hidden=nm;
+ $('#dh').textContent=nm?'Зона CR-Touch і детальна карта':'Густий замір → сітка 6×6';
+ const cur=$('#pN').dataset.m;if(cur!==String(nm)){$('#pN').dataset.m=String(nm);$('#pN').innerHTML=nm?'<option value="2">крок 17.5 мм (~134 точки)</option><option value="1">крок 8.75 мм (~444 точки)</option>':'<option value="11">11×11</option><option value="21">21×21</option>'}
+ $('#bApply').textContent=nm?'Записати детальну карту':'Записати вибраний замір у принтер';
+ $('#fwv').textContent=`прошивка ${FWV}`+(nm&&!GEO.valid?' · стіл ще не виміряно':'')+(GEO.detail?' · з детальною картою':'');calNote()}
+
+/* ---------- виконання послідовності ---------- */
+async function run(){
+ const cmds=$('#seq').value.split('\n').map(s=>s.replace(/;.*/,'').trim()).filter(Boolean);
+ if(!cmds.length)return;running=true;abort=false;stops=0;$('#bStop').textContent='Стоп';$('#bRun').disabled=$('#bPrec').disabled=$('#bApply').disabled=$('#bZr').disabled=$('#bZs').disabled=true;$('#bStop').disabled=false;$('#cmd').disabled=$('#bSend').disabled=true;cn(true);
+ try{if(cmds.some(c=>/^G29/i.test(c)))await readZoff('перед G29');for(let i=0;i<cmds.length&&!abort;i++){
+   $('#st').textContent=`крок ${i+1}/${cmds.length}: ${cmds[i]}`;
+   const out=await send(cmds[i]);
+   if(out.some(l=>/Bilinear Leveling Grid/.test(l)))handleGrid(out,cmds[i])}
+  log(abort?'Послідовність зупинено':'Послідовність завершено','inf')}
+ catch(e){log('Збій: '+e.message,'err')}
+ running=false;$('#bStop').disabled=true;if(port&&writer){setConn(true)}$('#st').textContent=writer?'підключено':'не підключено'}
+// Перше натискання: перервати нагрів і рух. Друге: M112, принтер вимикає все до перезапуску
+async function stop(){
+ stops++;abort=true;dirty=true;const e=stops>1;$('#bStop').textContent='Аварійно вимкнути';
+ try{await writer.write(enc.encode(e?'M112\n':'M108\nM410\n'));log(e?'> M112 (аварійна зупинка)':'> M108, M410 (зупинка)','tx')}catch(x){}
+ $('#st').textContent=e?'аварійна зупинка':'зупиняю…';
+ if(!printing&&waiter){const w=waiter;waiter=null;w.rej(new Error('зупинено'))}}
+
+/* ---------- розбір калібрування ---------- */
+function parseCal(lines,cmd){
+ const pts=[];let g=[],inG=false,done=false;
+ for(const l of lines){
+  const m=l.match(/Bed X:\s*(-?[\d.]+)\s+Y:\s*(-?[\d.]+)\s+Z:\s*(-?[\d.]+)/);if(m)pts.push([+m[1],+m[2],+m[3]]);
+  if(!done&&/Bilinear Leveling Grid/.test(l)){inG=true;g=[];continue}
+  if(inG){const r=l.match(/^\s*\d+((?:\s+[+-]\d+\.\d+)+)\s*$/);
+   if(r)g.push(r[1].trim().split(/\s+/).map(Number));else if(g.length){inG=false;done=true}}}
+ if(!g.length||g[0].length<2||g.length<2)return null;
+ const p={L:3,R:195,F:3,B:207};(cmd||'').replace(/\b([LRFB])(-?[\d.]+)/g,(m,k,v)=>p[k]=+v);
+ const u=a=>[...new Set(a)].sort((a,b)=>a-b),lin=(a,b,n)=>Array.from({length:n},(_,i)=>a+(b-a)*i/(n-1));
+ let xs=u(pts.map(q=>q[0])),ys=u(pts.map(q=>q[1]));
+ if(GEO.nm&&g.length===GEO.n)return {grid:g,xs:nodesX(),ys:nodesY(),cmd:cmd||'',note:'з поправками'};
+ if(xs.length!==g[0].length)xs=lin(p.L,p.R,g[0].length);if(ys.length!==g.length)ys=lin(p.F,p.B,g.length);
+ return {grid:g,xs,ys,cmd:cmd||'',note:''}}
+function stats(r){
+ const g=r.grid,xs=r.xs,ys=r.ys,flat=g.flat(),n=flat.length,mean=avg(flat),min=Math.min(...flat),max=Math.max(...flat);
+ const mx=avg(xs),my=avg(ys);let sxx=0,sxz=0,syy=0,syz=0;
+ g.forEach((row,j)=>row.forEach((z,i)=>{const dx=xs[i]-mx,dy=ys[j]-my;sxx+=dx*dx;sxz+=dx*(z-mean);syy+=dy*dy;syz+=dy*(z-mean)}));
+ const b=sxz/sxx,c=syz/syy,res=g.map((row,j)=>row.map((z,i)=>z-mean-b*(xs[i]-mx)-c*(ys[j]-my))).flat();
+ const o={mean,min,max,range:max-min,sd:Math.sqrt(avg(flat.map(z=>(z-mean)**2))),tx:b*(xs.at(-1)-xs[0]),ty:c*(ys.at(-1)-ys[0]),flat:Math.max(...res)-Math.min(...res)};
+ if(r.spread){const sp=r.spread.flat();o.spMax=Math.max(...sp);o.spMean=avg(sp)}return o}
+function handleGrid(lines,cmd,ts){
+ const r=parseCal(lines,cmd);if(!r){log('Сітку в відповіді не знайдено','err');return}
+ if(/^G29/i.test(cmd||'')||ts){r.id=Date.now()+Math.random();r.ts=ts||new Date().toISOString();r.st=stats(r);if(!ts&&lastZ!=null)r.zoff=lastZ;
+  recs.push(r);recs.sort((a,b)=>a.ts<b.ts?-1:1);store(KEY,recs);log('Калібрування збережено в історію','inf');select(r.id)}
+ else{r.id='tmp';r.ts=new Date().toISOString();r.st=stats(r);view=r;baseId='';render()}}
+
+/* ---------- малювання ---------- */
+function col(v,c,r){const t=Math.max(-1,Math.min(1,(v-c)/r)),k=Math.abs(t),a=t<0?[59,130,246]:[239,68,68],m=[236,238,242];return m.map((x,i)=>Math.round(x+(a[i]-x)*k))}
+function drawMap(cv,xs,ys,g,c,r){
+ const S=420,P=38,T=22,N=S-P-24,x=cv.getContext('2d'),rows=g.length,cols=g[0].length,R=72;cv._m={xs,ys,g,P,T,N};const big=cols>8,stp=big?5:1;
+ x.clearRect(0,0,S,S);
+ const off=document.createElement('canvas');off.width=off.height=R;const ox=off.getContext('2d'),im=ox.createImageData(R,R);
+ for(let py=0;py<R;py++)for(let px=0;px<R;px++){
+  const fx=px/(R-1)*(cols-1),fy=(1-py/(R-1))*(rows-1),i=Math.min(cols-2,Math.floor(fx)),j=Math.min(rows-2,Math.floor(fy)),tx=fx-i,ty=fy-j;
+  const v=g[j][i]*(1-tx)*(1-ty)+g[j][i+1]*tx*(1-ty)+g[j+1][i]*(1-tx)*ty+g[j+1][i+1]*tx*ty;
+  im.data.set([...col(v,c,r),255],(py*R+px)*4)}
+ ox.putImageData(im,0,0);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(off,P,T,N,N);
+ const tc=getComputedStyle(document.body).color;
+ x.font='12px system-ui';x.lineWidth=3;x.strokeStyle='rgba(255,255,255,.75)';
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){if(big)continue;
+  const px=P+i/(cols-1)*N,py=T+(1-j/(rows-1))*N;
+  x.fillStyle='#111';x.beginPath();x.arc(px,py,2.5,0,7);x.fill();
+  x.textAlign='center';x.textBaseline='bottom';const s=(g[j][i]>=0?'+':'−')+Math.abs(g[j][i]).toFixed(2);
+  x.strokeText(s,px,py-4);x.fillText(s,px,py-4)}
+ x.fillStyle=tc;x.textBaseline='top';x.textAlign='center';
+ xs.forEach((v,i)=>{if(i%stp===0)x.fillText(+v.toFixed(1),P+i/(cols-1)*N,T+N+6)});
+ x.textAlign='right';x.textBaseline='middle';ys.forEach((v,j)=>{if(j%stp===0)x.fillText(+v.toFixed(1),P-8,T+(1-j/(rows-1))*N)});
+ x.textAlign='left';x.textBaseline='top';x.fillStyle=getComputedStyle(document.body).color;x.globalAlpha=.6;x.fillText('X →',P,T+N+20);x.globalAlpha=1}
+const lgd=(el,c,r)=>el.innerHTML=`<span>${sg(c-r)}</span><span>${sg(c)}</span><span>${sg(c+r)}</span>`;
+function render(){
+ const A=view,B=recs.find(r=>r.id===baseId);
+ $('#empty').hidden=recs.length>0;
+ $('#hist').innerHTML=recs.slice().reverse().map(r=>`<tr class="r ${A&&r.id===A.id?'sel':''}" data-id="${r.id}"><td>${fmt(r.ts)}</td><td>${kind(r)==='precise'?r.grid[0].length+'×'+r.grid.length:'G29'}</td><td>${r.st.range.toFixed(3)}</td><td>${sg(r.st.tx)}</td><td>${sg(r.st.ty)}</td><td>${(r.note||'').replace(/</g,'&lt;')}</td><td><button data-n="${r.id}" title="Нотатка">✎</button> <button data-d="${r.id}" class="dng" title="Видалити">✕</button></td></tr>`).join('');
+ $('#base').innerHTML='<option value="">— без порівняння —</option>'+recs.filter(r=>!A||(r.id!==A.id&&kind(r)===kind(A)&&sameDim(r,A))).reverse().map(r=>`<option value="${r.id}">${fmt(r.ts)}</option>`).join('');
+ $('#base').value=B?B.id:'';
+ if(!A){$('#stats').innerHTML='';$('#note').textContent='';['wB','wD','mFW'].forEach(i=>$('#'+i).hidden=true);$('#capA').textContent='Немає даних';
+  $('#cA').getContext('2d').clearRect(0,0,420,420);$('#lgA').innerHTML='';trend();return}
+ $('#capA').textContent=(A.id==='tmp'?'Поточна сітка принтера (не збережена)':(A.type==='precise'?'Густий замір · ':'')+fmt(A.ts));
+ const same=B&&kind(B)===kind(A)&&sameDim(B,A);
+ $('#note').textContent='';
+ let c=A.st.mean,r=Math.max(.05,...A.grid.flat().map(z=>Math.abs(z-c)));
+ if(same){const all=[...A.grid.flat(),...B.grid.flat()];c=avg(all);r=Math.max(.05,...all.map(z=>Math.abs(z-c)))}
+ drawMap($('#cA'),A.xs,A.ys,A.grid,c,r);lgd($('#lgA'),c,r);
+ $('#wB').hidden=$('#wD').hidden=!same;
+ let cells=[['Мін',sg(A.st.min)],['Макс',sg(A.st.max)],['Діапазон',A.st.range.toFixed(3)],['Середнє',sg(A.st.mean)],['σ',A.st.sd.toFixed(3)],['Нахил X',sg(A.st.tx)],['Нахил Y',sg(A.st.ty)],['Рівність без нахилу',A.st.flat.toFixed(3)]];
+ if(same){
+  drawMap($('#cB'),B.xs,B.ys,B.grid,c,r);lgd($('#lgB'),c,r);$('#capB').textContent='База: '+fmt(B.ts);
+  const d=A.grid.map((row,j)=>row.map((z,i)=>z-B.grid[j][i])),df=d.flat(),dr=Math.max(.03,...df.map(Math.abs));
+  drawMap($('#cD'),A.xs,A.ys,d,0,dr);lgd($('#lgD'),0,dr);
+  cells=cells.concat([['Δ діапазону',sg(A.st.range-B.st.range)],['Δ нахилу X',sg(A.st.tx-B.st.tx)],['Δ нахилу Y',sg(A.st.ty-B.st.ty)],['Δ макс. по точках',sg(df.reduce((a,b)=>Math.abs(b)>Math.abs(a)?b:a))]])}
+ if(A.st.spMax!=null)cells.push(['Розкид замірів, макс',A.st.spMax.toFixed(3)],['Розкид замірів, середній',A.st.spMean.toFixed(3)]);
+ const hasF=A.fw&&A.fw.length===A.grid.length&&A.fw[0].length===A.grid[0].length;$('#mFW').hidden=!hasF;
+ if(hasF){const d=A.grid.map((row,j)=>row.map((z,i)=>z-A.fw[j][i])),df=d.flat(),dr=Math.max(.01,...df.map(Math.abs));
+  const al=[...A.grid.flat(),...A.fw.flat()],c1=avg(al),r1=Math.max(.05,...al.map(z=>Math.abs(z-c1)));
+  drawMap($('#cA0'),A.xs,A.ys,A.grid,c1,r1);lgd($('#lgA0'),c1,r1);drawMap($('#cW'),A.xs,A.ys,A.fw,c1,r1);lgd($('#lgW'),c1,r1);drawMap($('#cR'),A.xs,A.ys,d,0,dr);lgd($('#lgR'),0,dr);
+  cells.push(['Залишок після застосування, макс',Math.max(...df.map(Math.abs)).toFixed(3)],['Залишок, СКВ',Math.sqrt(avg(df.map(z=>z*z))).toFixed(3)])}
+ if(A.zoff!=null)cells.push(['Z-offset',(+A.zoff).toFixed(2)]);
+ if(B&&same&&A.zoff!=null&&B.zoff!=null&&Math.abs(A.zoff-B.zoff)>.004)$('#note').textContent=`Z-offset різний: ${(+A.zoff).toFixed(2)} проти ${(+B.zoff).toFixed(2)} — враховуйте це при порівнянні.`;
+ $('#stats').innerHTML=cells.map(([k,v])=>`<div><b>${v}</b><span>${k}, мм</span></div>`).join('');
+ trend()}
+function trendRecs(){const k=view?kind(view):recs.length?kind(recs.at(-1)):'g29';return recs.filter(r=>kind(r)===k)}
+function trend(){
+ const recs=trendRecs(),cv=$('#trend'),x=cv.getContext('2d'),W=cv.width,H=cv.height,m=$('#metric').value;x.clearRect(0,0,W,H);
+ const tc=getComputedStyle(document.body).color,ac=getComputedStyle(document.documentElement).getPropertyValue('--ac');
+ x.font='12px system-ui';x.fillStyle=tc;
+ if(recs.length<1){x.fillText('Потрібно хоча б одне збережене калібрування',20,40);return}
+ const v=recs.map(r=>r.st[m]),lo0=Math.min(...v),hi0=Math.max(...v),pad=(hi0-lo0)*.15||.02,lo=lo0-pad,hi=hi0+pad;
+ const L=56,Rr=W-16,T=14,Bt=H-34,X=i=>recs.length===1?(L+Rr)/2:L+i/(recs.length-1)*(Rr-L),Y=z=>Bt-(z-lo)/(hi-lo)*(Bt-T);
+ x.globalAlpha=.25;x.strokeStyle=tc;for(let k=0;k<=4;k++){const y=T+k*(Bt-T)/4;x.beginPath();x.moveTo(L,y);x.lineTo(Rr,y);x.stroke()}x.globalAlpha=1;
+ x.textAlign='right';x.textBaseline='middle';for(let k=0;k<=4;k++)x.fillText((hi-k*(hi-lo)/4).toFixed(3),L-6,T+k*(Bt-T)/4);
+ if(lo<0&&hi>0){x.globalAlpha=.6;x.setLineDash([4,3]);x.beginPath();x.moveTo(L,Y(0));x.lineTo(Rr,Y(0));x.strokeStyle=tc;x.stroke();x.setLineDash([]);x.globalAlpha=1}
+ x.strokeStyle=ac;x.lineWidth=2;x.beginPath();v.forEach((z,i)=>i?x.lineTo(X(i),Y(z)):x.moveTo(X(i),Y(z)));x.stroke();
+ v.forEach((z,i)=>{const s=view&&recs[i].id===view.id;x.fillStyle=s?tc:ac;x.beginPath();x.arc(X(i),Y(z),s?5:3.5,0,7);x.fill()});
+ x.fillStyle=tc;x.textBaseline='top';x.textAlign='left';x.fillText(fmt(recs[0].ts),L,Bt+10);
+ if(recs.length>1){x.textAlign='right';x.fillText(fmt(recs.at(-1).ts),Rr,Bt+10)}}
+
+/* ---------- густий замір і сітка 6x6 ---------- */
+function parseSub(lines){let g=[],on=false;for(const l of lines){if(/Subdivided/.test(l)){on=true;g=[];continue}
+ if(on){const r=l.match(/^\s*\d+((?:\s+[+-]\d+\.\d+)+)\s*$/);if(r)g.push(r[1].trim().split(/\s+/).map(Number));else if(g.length)break}}return g}
+const ALL=['#bZone','#bDClr','#aSave','#aChk','#aRes','#aHome','#aMap','#tPrint','#eRead','#eWrite','#eCalc','#bRun','#bPrec','#bApply','#bBak','#bZr','#bZs','#cmd','#bSend'];
+function busy(){running=true;abort=false;stops=0;$('#bStop').textContent='Стоп';ALL.forEach(q=>$(q).disabled=true);cn(true);$('#bStop').disabled=false}
+function idle(){running=false;$('#bStop').disabled=true;$('#pbar').hidden=true;if(writer)setConn(true);$('#st').textContent=dead&&writer?'аварійно зупинено, перезапустіть принтер':writer?'підключено':'не підключено'}
+async function probe(x,y){const o=await send(`G30 X${x} Y${y}`),m=o.join('\n').match(/Bed X:\s*(-?[\d.]+)\s+Y:\s*(-?[\d.]+)\s+Z:\s*(-?[\d.]+)/);
+ if(!m)throw new Error(`немає результату зонда в точці X${x} Y${y}`);return +m[3]}
+async function runPrecise(){
+ if(GEO.nm)return runDense();
+ const L=+$('#pL').value,R=+$('#pR').value,F=+$('#pF').value,B=+$('#pB').value,K=Math.max(1,Math.min(9,+$('#pK').value|0)),T=+$('#pT').value||0,N=+$('#pN').value,apply=$('#pApply').checked;
+ if(!(L>=3&&R<=195&&F>=3&&B<=207&&R>L&&B>F)){alert('Межі: X від 3 до 195, Y від 3 до 207');return}
+ if(!confirm(`${N*N} точок × ${K}. `+(apply?'Потім сітку в принтері буде ЗАМІНЕНО.':'Сітка в принтері не зміниться.')+' Продовжити?'))return;
+ const lin=(a,b,n)=>Array.from({length:n},(_,i)=>+(a+(b-a)*i/(n-1)).toFixed(2)),xs=lin(L,R,N),ys=lin(F,B,N);
+ const z=ys.map(()=>Array(N).fill(0)),sp=ys.map(()=>Array(N).fill(0)),cx=+((L+R)/2).toFixed(2),cy=+((F+B)/2).toFixed(2);
+ busy();const pb=$('#pbar'),pt=$('#ptxt');pb.max=N*N;pb.value=0;pb.hidden=false;
+ const t0=Date.now();let done=0,ok=false,drift=0;
+ try{
+  if(T>0){pt.textContent='Прогрів столу до '+T+'°…';await send('M190 S'+T)}
+  await readZoff('перед заміром');pt.textContent='Хом…';await send('G28');
+  const ref0=await probe(cx,cy);let prev=0;
+  for(let j=0;j<N&&!abort;j++){
+   const ord=[...Array(N).keys()];if(j%2)ord.reverse();
+   for(const i of ord){if(abort)break;
+    const rd=[];for(let k=0;k<K;k++)rd.push(await probe(xs[i],ys[j]));
+    z[j][i]=avg(rd);sp[j][i]=Math.max(...rd)-Math.min(...rd);done++;pb.value=done;
+    pt.textContent=`Точка ${done}/${N*N} · залишилось ~${Math.ceil((Date.now()-t0)/done*(N*N-done)/60000)} хв`}
+   if(abort)break;
+   const cur=await probe(cx,cy)-ref0;
+   ord.forEach((i,n)=>z[j][i]-=prev+(cur-prev)*(n+1)/(N+1));
+   prev=cur;drift=Math.max(drift,Math.abs(cur))}
+  ok=!abort}
+ catch(e){log('Збій: '+e.message,'err')}
+ try{
+  if(ok){
+   const rec={id:Date.now()+Math.random(),ts:new Date().toISOString(),type:'precise',v:2,cmd:'G30 ×'+K,grid:z,spread:sp,xs,ys,note:`дрейф ${drift.toFixed(3)}`,zoff:lastZ};
+   const c=fitNodes(rec.grid);rec.nodes=c;rec.fw=sample(fwModel(c),N);
+   rec.st=stats(rec);recs.push(rec);recs.sort((a,b)=>a.ts<b.ts?-1:1);store(KEY,recs);select(rec.id);
+   log(`Замір збережено в історію, макс. дрейф ${drift.toFixed(3)} мм`,'inf');
+   if(apply)await applyMesh(rec)}
+  else log('Вимірювання перервано — результат не збережено','inf')
+  if(T>0&&!abort)await send('M140 S0')}
+ catch(e){log('Збій: '+e.message,'err')}
+ idle();$('#ptxt').textContent=ok?'Готово':'Перервано'}
+/* модель прошивки: n x n -> (4(n-1)+1)^2 (abl.cpp, Catmull-Rom, 4 підрозділи). Рядок = Y */
+function fwModel(c,n=Math.round(Math.sqrt(c.length))){
+ const V=(n-1)*4+1,z=(x,y)=>c[y*n+x],ex=(e,i)=>e*2-i;
+ function co(x,y){if(x>n+1||y>n+1)return 0;
+  if(!x||x===n+1){const e=x?n-1:0,i=x?n-2:1;return y>=1&&y<=n?ex(z(e,y-1),z(i,y-1)):ex(co(e+1,y),co(i+1,y))}
+  if(!y||y===n+1){const e=y?n-1:0,i=y?n-2:1;return x>=1&&x<=n?ex(z(x-1,e),z(x-1,i)):ex(co(x,e+1),co(x,i+1))}
+  return z(x-1,y-1)}
+ const cm=(p,t)=>(p[0]*-t*(1-t)**2+p[1]*(2-5*t*t+3*t**3)+p[2]*t*(1+4*t-3*t*t)-p[3]*t*t*(1-t))*.5;
+ const o=[];
+ for(let v=0;v<V;v++){const y=Math.min(n-1,v>>2),ty=(v-4*y)/4;
+  for(let u=0;u<V;u++){const x=Math.min(n-1,u>>2),tx=(u-4*x)/4,row=[];
+   for(let i=0;i<4;i++){const col=[0,1,2,3].map(j=>co(i+x,j+y));row.push(cm(col,ty))}
+   o.push(cm(row,tx))}}
+ return o}
+function sample(f,N){const s=20/(N-1);return Array.from({length:N},(_,j)=>Array.from({length:N},(_,i)=>f[j*s*21+i*s]))}
+function fitNodes(grid){
+ const N=grid.length,y=grid.flat(),cols=[];
+ for(let k=0;k<36;k++){const c=Array(36).fill(0);c[k]=1;cols.push(sample(fwModel(c),N).flat())}
+ const n=36,A=cols.map(u=>cols.map(w=>u.reduce((q,v,m)=>q+v*w[m],0))),b=cols.map(u=>u.reduce((q,v,m)=>q+v*y[m],0));
+ for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;
+  [A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+ const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let q=b[i];for(let c=i+1;c<n;c++)q-=A[i][c]*x[c];x[i]=q/A[i][i]}
+ return x}
+async function readMesh(){const o=await send('M420 V'),r=parseCal(o,''),n=GEO.n;if(!r||r.grid.length!==n||r.grid[0].length!==n)throw new Error('у принтері немає сітки '+n+'×'+n+', спершу зробіть автокалібрування');return {grid:r.grid,sub:parseSub(o)}}
+async function backup(){
+ const g=(await readMesh()).grid,t=['; копія сітки '+new Date().toLocaleString('uk-UA'),'; межі вузлів мають збігатися з тими, з якими сітку знято','M420 S0'];
+ if(GEO.nm)(await readCorr()).forEach((row,j)=>row.forEach((v,i)=>t.push(`M8021 I${i} J${j} Z${v.toFixed(3)}`)));
+ {const z=parseZ(await send('M851'));if(z!=null)t.push('M851 Z'+z.toFixed(2))}
+ g.forEach((row,j)=>row.forEach((v,i)=>t.push(`M421 I${i} J${j} Z${v.toFixed(3)}`)));t.push('M420 S1','M420 V','; перевірте і тоді надішліть M500');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t.join('\n')+'\n'],{type:'text/plain'}));a.download=`mesh-backup-${Date.now()}.gcode`;a.click();
+ log('Копію поточної сітки збережено у файл','inf')}
+async function applyMesh(rec){
+ const pt=$('#ptxt'),L=rec.xs[0],R=rec.xs.at(-1),F=rec.ys[0],B=rec.ys.at(-1),c=rec.nodes.map(v=>+v.toFixed(4));
+ try{
+  await backup();
+  pt.textContent='G29: задаю межі сітки…';await send('G28');await send(`G29 L${L} R${R} F${F} B${B}`);
+  if(abort)throw new Error('зупинено');
+  pt.textContent='Запис вузлів…';await send('M420 S0');
+  for(let j=0;j<6;j++)for(let i=0;i<6;i++){const o=await send(`M421 I${i} J${j} Z${c[j*6+i].toFixed(4)}`);
+   if(/Unknown command|Error/i.test(o.join(' ')))throw new Error('M421 не прийнято: '+o.join(' '))}
+  await send('M420 S1');
+  const m=await readMesh(),bad=m.grid.flat().filter((v,k)=>Math.abs(v-c[k])>.0016).length;
+  if(bad)throw new Error(`не збігаються ${bad} вузлів, M500 НЕ надіслано`);
+  await send('M500');store(GK,{L,R,F,B});['L','R','F','B'].forEach((k,n)=>$('#e'+k).value=[L,R,F,B][n]);
+  if(m.sub.length===21)rec.fw=sample(m.sub.flat(),rec.grid.length);
+  store(KEY,recs);select(rec.id);log('Сітку записано, перевірено і збережено (M500)','inf')}
+ catch(e){log('Не вдалось записати сітку: '+e.message,'err');alert('Сітку не записано повністю: '+e.message)}}
+async function reapply(){
+ if(GEO.nm)return uploadDetail();
+ const r=view;if(!r||r.v!==2){alert('Виберіть в історії новий густий замір');return}
+ if(!confirm('Сітку в принтері буде замінено (копія старої збережеться у файл). Продовжити?'))return;
+ busy();await applyMesh(r);idle();$('#ptxt').textContent='Готово'}
+$('#bApply').onclick=reapply;
+/* ---------- нова прошивка: зона, поправки, деталі ---------- */
+const nodesX=()=>Array.from({length:GEO.n},(_,i)=>+(GEO.x0+i*GEO.dx).toFixed(2)),nodesY=()=>Array.from({length:GEO.n},(_,i)=>+(GEO.y0+i*GEO.dy).toFixed(2));
+async function readCorr(){const o=await send('M8021'),g=[];let on=false;for(const l of o){if(/Nozzle Correction/.test(l)){on=true;continue}
+  if(on){const r=l.match(/^\s*\d+((?:\s+[+-]\d+\.\d+)+)\s*$/);if(r)g.push(r[1].trim().split(/\s+/).map(Number))}}
+ if(g.length!==GEO.n)throw new Error('не вдалось зчитати поправки M8021');return g}
+$('#bZone').onclick=async()=>{if(running)return;busy();
+ try{const o=(await send(`M8020 L${+$('#pL').value} R${+$('#pR').value} F${+$('#pF').value} B${+$('#pB').value}`)).join(' ');if(/out of bounds/.test(o)){setGeo(o);throw new Error('CR-Touch туди не дістає або зона замала. Лишилась попередня.')}
+  await send('M500');setGeo(o);log('Зону збережено. Щоб вона подіяла на карту, зробіть автокалібрування.','inf')}catch(e){alert(e.message)}idle()};
+$('#bDClr').onclick=async()=>{if(running||!confirm('Прибрати детальний шар? Сітка й поправки лишаться.'))return;busy();try{await send('M8022 C');setGeo((await send('M8020')).join(' '))}catch(e){alert(e.message)}idle()};
+function extendLine(v,first,step,lo,hi){ // так само, як nozzle_map.cpp
+ const n=v.length,P=k=>first+k*step,room=.6*step;let a=-1,b=-1;
+ for(let k=0;k<n;k++)if(P(k)>=lo+room&&P(k)<=hi){a=k;break}for(let k=n-1;k>=0;k--)if(P(k)<=hi-room&&P(k)>=lo){b=k;break}
+ if(a<0||b<0)return v;const za=v[a],zb=v[b];
+ return v.map((z,k)=>P(k)<lo?z+(za-z)/(P(a)-lo)*(P(k)-lo):P(k)>hi?z+(z-zb)/(hi-P(b))*(P(k)-hi):z)}
+function detailFrom(get,st){ // get(x,y) — виміряна висота; повертає вузли і різницю в мкм на віртуальній сітці
+ const {n,x0,y0,dx,dy,L,R,F,B}=GEO,V=(n-1)*4+1,X=nodesX(),Y=nodesY();
+ let N=Y.map(y=>extendLine(X.map(x=>get(clamp(x,L,R),clamp(y,F,B))),x0,dx,L,R));
+ const T=X.map((_,i)=>extendLine(N.map(r=>r[i]),y0,dy,F,B));N=N.map((r,j)=>r.map((_,i)=>T[i][j]));
+ const cr=fwModel(N.flat(),n),vx=k=>+(x0+k*dx/4).toFixed(2),vy=k=>+(y0+k*dy/4).toFixed(2);
+ const kx=[...Array(V).keys()].filter(k=>k%st===0&&vx(k)>=L&&vx(k)<=R),ky=[...Array(V).keys()].filter(k=>k%st===0&&vy(k)>=F&&vy(k)<=B);
+ const rs=ky.map(j=>kx.map(i=>get(vx(i),vy(j))-cr[j*V+i]));
+ const D=Array.from({length:V},()=>Array(V).fill(0));let clip=0;
+ for(let j=ky[0];j<=ky.at(-1);j++)for(let i=kx[0];i<=kx.at(-1);i++){const u=(i-kx[0])/st,w=(j-ky[0])/st,a=Math.min(kx.length-2,u|0),b=Math.min(ky.length-2,w|0),p=u-a,q=w-b;
+  const v=(rs[b][a]*(1-p)+rs[b][a+1]*p)*(1-q)+(rs[b+1][a]*(1-p)+rs[b+1][a+1]*p)*q,m=Math.round(v*1000);if(Math.abs(m)>127)clip++;D[j][i]=clamp(m,-127,127)}
+ return {N,D,clip,xs:kx.map(vx),ys:ky.map(vy),grid:ky.map(j=>kx.map(i=>get(vx(i),vy(j)))),fw:ky.map(j=>kx.map(i=>cr[j*V+i]))}}
+const hx=v=>(v&255).toString(16).toUpperCase().padStart(2,'0');
+const detailRow=(j,r)=>`M8022 ${hx(j)} ${r.map(hx).join('')} ${hx(r.reduce((q,v)=>q+(v&255),j))}`;
+async function runDense(){
+ const st=+$('#pN').value,K=clamp(+$('#pK').value|0,1,9),T=+$('#pT').value||0,{n,x0,y0,dx,dy,L,R,F,B}=GEO,V=(n-1)*4+1,key=(x,y)=>x+'|'+y,P=new Map();
+ const add=(x,y)=>P.set(key(x,y),[x,y]);
+ for(const y of nodesY())for(const x of nodesX())add(clamp(x,L,R),clamp(y,F,B));
+ for(let j=0;j<V;j+=st)for(let i=0;i<V;i+=st){const x=+(x0+i*dx/4).toFixed(2),y=+(y0+j*dy/4).toFixed(2);if(x>=L&&x<=R&&y>=F&&y<=B)add(x,y)}
+ const rowsY=[...new Set([...P.values()].map(p=>p[1]))].sort((a,b)=>a-b),tot=P.size;
+ if(!confirm(`${tot} точок × ${K}. Сітка в принтері не зміниться. Продовжити?`))return;
+ busy();const pb=$('#pbar'),pt=$('#ptxt');pb.max=tot;pb.value=0;pb.hidden=false;const M=new Map(),cx=110,cy=110,t0=Date.now();let done=0,ok=false,drift=0,sp=0;
+ try{
+  if(T>0){pt.textContent='Прогрів столу до '+T+'°…';await send('M190 S'+T)}
+  await readZoff('перед заміром');pt.textContent='Хом…';await send('G28');const ref=await probe(cx,cy);let prev=0;
+  for(let r=0;r<rowsY.length&&!abort;r++){
+   const row=[...P.values()].filter(p=>p[1]===rowsY[r]).sort((a,b)=>r%2?b[0]-a[0]:a[0]-b[0]);
+   for(const [x,y] of row){if(abort)break;const rd=[];for(let k=0;k<K;k++)rd.push(await probe(x,y));sp=Math.max(sp,Math.max(...rd)-Math.min(...rd));M.set(key(x,y),avg(rd));done++;pb.value=done;
+    pt.textContent=`Точка ${done}/${tot} · залишилось ~${Math.ceil((Date.now()-t0)/done*(tot-done)/60000)} хв`}
+   if(abort)break;const cur=await probe(cx,cy)-ref;row.forEach((p,k)=>M.set(key(...p),M.get(key(...p))-prev-(cur-prev)*(k+1)/(row.length+1)));prev=cur;drift=Math.max(drift,Math.abs(cur))}
+  ok=!abort;
+  if(ok){const d=detailFrom((x,y)=>M.get(key(x,y)),st),rec={id:Date.now()+Math.random(),ts:new Date().toISOString(),type:'precise',v:3,cmd:'G30 ×'+K,grid:d.grid,fw:d.fw,xs:d.xs,ys:d.ys,detail:d.D,note:`дрейф ${drift.toFixed(3)}`+(d.clip?`, обрізано ${d.clip} точок`:''),zoff:lastZ};
+   rec.st=stats(rec);if(K>1)rec.spread=[[sp]];recs.push(rec);recs.sort((a,b)=>a.ts<b.ts?-1:1);store(KEY,recs);select(rec.id);log('Замір збережено в історію','inf')}
+  if(GEO.valid&&!abort)await send('M420 S1'); // G30 вимикає вирівнювання
+  if(T>0&&!abort)await send('M140 S0')}
+ catch(e){ok=false;log('Збій: '+e.message,'err')}
+ idle();pt.textContent=ok?'Готово. Натисніть «Записати детальну карту», якщо результат подобається.':'Перервано'}
+async function uploadDetail(){
+ const r=view;if(!r||r.v!==3){alert('Виберіть в історії густий замір, зроблений з новою прошивкою');return}
+ if(!GEO.room){alert('Мікросхема пам\'яті на платі замала для детальної карти. Решта функцій працює.');return}
+ if(!confirm('Записати детальний шар у принтер?'))return;busy();
+ try{await send('M8022 B');for(let j=0;j<r.detail.length;j++){const o=await send(detailRow(j,r.detail[j]));if(/rejected|Unknown/i.test(o.join(' ')))throw new Error('рядок '+j+' не прийнято')}
+  const o=(await send('M8022 S')).join(' ');if(!/Detail layer: 1/.test(o))throw new Error('принтер відхилив карту');setGeo((await send('M8020')).join(' '));$('#ptxt').textContent='Детальну карту записано'}
+ catch(e){alert('Не записано: '+e.message)}idle()}
+
+$('#bBak').onclick=async()=>{if(running)return;busy();try{await backup()}catch(e){log(e.message,'err');alert('Не вийшло: '+e.message)}idle()};
+
+/* ---------- Z-offset ---------- */
+const ZK='e3v3se_zoff_v1';let zoffs=load(ZK,[]),lastZ=zoffs.length?zoffs.at(-1).z:null;
+function parseZ(lines){for(const l of lines){const m=l.match(/M851[^;]*?\bZ\s*(-?\d+(?:\.\d+)?)/i)||l.match(/(?:probe|offset)[^\n]*?\bZ[:\s=]*(-?\d+\.\d+)/i);if(m)return +m[1]}return null}
+function addZ(z,src){zoffs.push({ts:new Date().toISOString(),z,src});zoffs.sort((a,b)=>a.ts<b.ts?-1:1);store(ZK,zoffs);lastZ=zoffs.at(-1).z;trendZ();zhist()}
+async function readZoff(src){
+ const o=await send('M851'),z=parseZ(o);
+ if(z===null){log('Не вдалось розібрати відповідь M851: '+o.slice(0,3).join(' | '),'err');return null}
+ addZ(z,src);return z}
+function zhist(){$('#zhist').innerHTML=zoffs.slice().reverse().slice(0,12).map(q=>`<tr><td>${fmt(q.ts)}</td><td>${(+q.z).toFixed(3)}</td><td>${(q.src||'').replace(/</g,'&lt;')}</td><td><button class="dng" data-zd="${q.ts}">✕</button></td></tr>`).join('')}
+function trendZ(){
+ const cv=$('#ztr'),x=cv.getContext('2d'),W=cv.width,H=cv.height,tc=getComputedStyle(document.body).color,ac=getComputedStyle(document.documentElement).getPropertyValue('--ac');
+ x.clearRect(0,0,W,H);x.font='12px system-ui';x.fillStyle=tc;cv._z=null;
+ if(!zoffs.length){x.fillText('Зчитайте Z-offset з принтера (або запишіть вручну), щоб почати історію',20,40);return}
+ const v=zoffs.map(q=>+q.z),t=zoffs.map(q=>+new Date(q.ts)),lo0=Math.min(...v),hi0=Math.max(...v),pad=(hi0-lo0)*.2||.05,lo=lo0-pad,hi=hi0+pad,t0=t[0],t1=t.at(-1);
+ const L=56,Rr=W-16,T=14,Bt=H-34,X=i=>t1===t0?(L+Rr)/2:L+(t[i]-t0)/(t1-t0)*(Rr-L-8),Y=z=>Bt-(z-lo)/(hi-lo)*(Bt-T);
+ x.globalAlpha=.25;x.strokeStyle=tc;for(let k=0;k<=4;k++){const y=T+k*(Bt-T)/4;x.beginPath();x.moveTo(L,y);x.lineTo(Rr,y);x.stroke()}x.globalAlpha=1;
+ x.textAlign='right';x.textBaseline='middle';for(let k=0;k<=4;k++)x.fillText((hi-k*(hi-lo)/4).toFixed(3),L-6,T+k*(Bt-T)/4);
+ x.strokeStyle=ac;x.lineWidth=2;x.beginPath();v.forEach((z,i)=>{if(i){x.lineTo(X(i),Y(v[i-1]));x.lineTo(X(i),Y(z))}else x.moveTo(X(i),Y(z))});x.lineTo(Rr,Y(v.at(-1)));x.stroke();
+ v.forEach((z,i)=>{x.fillStyle=ac;x.beginPath();x.arc(X(i),Y(z),3.5,0,7);x.fill()});
+ x.fillStyle=tc;x.textBaseline='top';x.textAlign='left';x.fillText(fmt(zoffs[0].ts),L,Bt+10);if(zoffs.length>1){x.textAlign='right';x.fillText(fmt(zoffs.at(-1).ts),Rr,Bt+10)}
+ cv._z=zoffs.map((_,i)=>X(i))}
+$('#ztr').addEventListener('mousemove',e=>{const cv=e.target;if(!cv._z)return;const r=cv.getBoundingClientRect(),px=(e.clientX-r.left)*cv.width/r.width;
+ let bi=0;cv._z.forEach((q,i)=>{if(Math.abs(q-px)<Math.abs(cv._z[bi]-px))bi=i});const q=zoffs[bi];cv.title=`${fmt(q.ts)}: ${(+q.z).toFixed(3)} мм (${q.src||''})`});
+$('#zhist').onclick=e=>{const b=e.target.closest('[data-zd]');if(!b)return;zoffs=zoffs.filter(q=>q.ts!==b.dataset.zd);store(ZK,zoffs);lastZ=zoffs.length?zoffs.at(-1).z:null;trendZ();zhist()};
+$('#bZr').onclick=async()=>{if(running)return;busy();try{const z=await readZoff('зчитано');if(z!=null)log('Z-offset: '+z,'inf')}catch(e){log(e.message,'err')}idle()};
+$('#bZs').onclick=async()=>{if(running)return;const v=parseFloat($('#zIn').value);if(isNaN(v)||v>0||v< -5){alert('Z-offset має бути від −5 до 0');return}
+ if(!confirm(`Встановити Z-offset ${v} мм (M851 Z${v}) і зберегти (M500)? Після зміни сітку краще перемірити.`))return;
+ busy();try{await send('M851 Z'+v);await send('M500');await readZoff('змінено')}catch(e){log(e.message,'err');alert('Не вийшло: '+e.message)}idle()};
+$('#bZm').onclick=()=>{const v=parseFloat($('#zIn').value);if(isNaN(v)){alert('Введіть значення');return}addZ(v,'вручну')};
+$('#bPrec').onclick=runPrecise;
+['#maps','#mFW'].forEach(q=>$(q).addEventListener('mousemove',e=>{const cv=e.target,m=cv._m;if(!m)return;
+ const r=cv.getBoundingClientRect(),k=cv.width/r.width,c=m.g[0].length,w=m.g.length,
+ i=Math.round(((e.clientX-r.left)*k-m.P)/m.N*(c-1)),j=Math.round((1-((e.clientY-r.top)*k-m.T)/m.N)*(w-1));
+ cv.title=(i>=0&&j>=0&&i<c&&j<w)?`X ${+m.xs[i].toFixed(1)}  Y ${+m.ys[j].toFixed(1)}: ${sg(m.g[j][i])} мм`:''}));
+
+/* ---------- дії інтерфейсу ---------- */
+function select(id){view=recs.find(r=>r.id===id)||null;const sm=view?recs.filter(r=>kind(r)===kind(view)):[],i=sm.indexOf(view);baseId=i>0?sm[i-1].id:'';render()}
+$('#hist').onclick=e=>{
+ const d=e.target.closest('[data-d]'),n=e.target.closest('[data-n]'),tr=e.target.closest('tr');
+ if(d){const r=recs.find(q=>String(q.id)===d.dataset.d);if(r&&confirm('Видалити запис від '+fmt(r.ts)+'?')){recs=recs.filter(q=>q!==r);store(KEY,recs);if(view===r)view=recs.at(-1)||null;if(baseId===String(r.id))baseId='';render()}return}
+ if(n){const r=recs.find(q=>String(q.id)===n.dataset.n),t=prompt('Нотатка (напр. «підтягнув ремінь Y»):',r.note||'');if(t!==null){r.note=t;store(KEY,recs);render()}return}
+ if(tr&&tr.dataset.id)select(recs.find(q=>String(q.id)===tr.dataset.id).id)};
+$('#base').onchange=e=>{baseId=e.target.value?recs.find(r=>String(r.id)===e.target.value).id:'';render()};
+$('#metric').onchange=trend;
+$('#bConn').onclick=()=>writer?disconnect():connect();
+$('#bRun').onclick=run;$('#bStop').onclick=stop;$('#bClr').onclick=()=>$('#log').textContent='';
+async function manual(){const c=$('#cmd').value.trim();if(!c||running)return;$('#cmd').value='';try{const o=await send(c);if(o.some(l=>/Bilinear Leveling Grid/.test(l)))handleGrid(o,c)}catch(e){log(e.message,'err')}}
+$('#bSend').onclick=manual;$('#cmd').onkeydown=e=>{if(e.key==='Enter')manual()};
+function fillPresets(sel){$('#preset').innerHTML=presets.map((p,i)=>`<option value="${i}">${String(p.n).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</option>`).join('');if(sel!=null)$('#preset').value=sel;pick()}
+function pick(){const p=presets[+$('#preset').value];if(p){$('#seq').value=p.c;$('#pname').value=p.n}}
+$('#preset').onchange=pick;
+$('#bSaveP').onclick=()=>{const n=$('#pname').value.trim()||'Без назви',c=$('#seq').value,i=presets.findIndex(p=>p.n===n);
+ if(i>=0)presets[i].c=c;else presets.push({n,c});store(PK,presets);fillPresets(i>=0?i:presets.length-1)};
+$('#bDelP').onclick=()=>{const i=+$('#preset').value;if(presets[i]&&confirm('Видалити пресет «'+presets[i].n+'»?')){presets.splice(i,1);if(!presets.length)presets=DEFAULT.slice();store(PK,presets);fillPresets(0)}};
+$('#bParse').onclick=()=>{const t=$('#paste').value,cmd=(t.match(/G29[^\n\r]*/)||[''])[0].replace(/^SENDING:/,''),v=$('#pdt').value;
+ handleGrid(t.split(/\r?\n/),cmd||'G29',v?new Date(v).toISOString():new Date().toISOString())};
+$('#bExp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({v:2,recs,zoff:zoffs})],{type:'application/json'}));a.download='ender3-bedlevel-history.json';a.click()};
+const isoOf=t=>{const d=new Date(t);return isNaN(d)?'':d.toISOString()};
+function cleanRec(r){
+ const num=a=>Array.isArray(a)&&a.length>1&&a.every(v=>typeof v==='number'&&isFinite(v)),mat=(g,h,w)=>Array.isArray(g)&&g.length===h&&g.every(q=>num(q)&&q.length===w);
+ if(!r||!num(r.xs)||!num(r.ys)||!mat(r.grid,r.ys.length,r.xs.length)||!isoOf(r.ts))return null;
+ const o={id:typeof r.id==='number'?r.id:Date.now()+Math.random(),ts:isoOf(r.ts),grid:r.grid,xs:r.xs,ys:r.ys,cmd:String(r.cmd||'').slice(0,80),note:String(r.note||'').slice(0,200)};
+ if(r.type==='precise')o.type='precise';if(r.v===2||r.v===3)o.v=r.v;if(typeof r.zoff==='number')o.zoff=r.zoff;
+ if(mat(r.fw,r.ys.length,r.xs.length))o.fw=r.fw;if(num(r.nodes)&&r.nodes.length===36)o.nodes=r.nodes;
+ if(Array.isArray(r.spread)&&r.spread.every(q=>Array.isArray(q)&&q.every(v=>typeof v==='number')))o.spread=r.spread;
+ if(o.v===3){const n=(r.detail||[]).length;if(!mat(r.detail,n,n)||!r.detail.flat().every(v=>Number.isInteger(v)&&Math.abs(v)<=127))return null;o.detail=r.detail}
+ return o}
+$('#fImp').onchange=async e=>{try{const j0=JSON.parse(await e.target.files[0].text()),j=Array.isArray(j0)?j0:(j0.recs||[]),ids=new Set(recs.map(r=>r.id));
+ j.map(cleanRec).filter(r=>r&&!ids.has(r.id)).forEach(r=>{r.st=stats(r);recs.push(r)});recs.sort((a,b)=>a.ts<b.ts?-1:1);store(KEY,recs);if(j0.zoff){const zs=new Set(zoffs.map(q=>q.ts));j0.zoff.map(q=>({ts:isoOf(q.ts),z:+q.z,src:String(q.src||'').slice(0,60)})).filter(q=>q.ts&&isFinite(q.z)&&!zs.has(q.ts)).forEach(q=>zoffs.push(q));zoffs.sort((a,b)=>a.ts<b.ts?-1:1);store(ZK,zoffs);lastZ=zoffs.length?zoffs.at(-1).z:null;trendZ();zhist()}select((recs.at(-1)||{}).id)}catch(x){alert('Не вдалось прочитати файл: '+x.message)}};
+navigator.serial&&navigator.serial.addEventListener('disconnect',()=>log('USB-пристрій від\'єднано','err'));
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{render();drawMapTab()});
+$('#pdt').value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
+recs.forEach(r=>{if(!r.st)r.st=stats(r)});
+trendZ();zhist();{const k=load('e3v3se_nm_v1',1)!==2?presets.findIndex(p=>/^Автокалібрування, нова/.test(p.n)):1;fillPresets(k<0?Math.min(1,presets.length-1):k)}select((recs.at(-1)||{}).id);
+if(!('serial' in navigator))log('Web Serial недоступний у цьому браузері — використовуйте Chrome/Edge. Імпорт логу й перегляд історії працюють і так.','err');
+/* ---------- тестовий друк ---------- */
+const GK='e3v3se_geom_v1',CK='e3v3se_circles_v1';
+const FR={x0:8,x1:208,y0:8,y1:212};
+let circles=load(CK,[[21,21],[108,21],[195,21],[21,110],[108,110],[195,110],[21,199],[108,199],[195,199]]);
+const tR=()=>Math.max(6,Math.min(20,(+$('#tD').value||24)/2));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const place=(x,y)=>{const r=tR();return [+clamp(x,FR.x0+r+1,FR.x1-r-1).toFixed(1),+clamp(y,FR.y0+r+1,FR.y1-r-1).toFixed(1)]};
+const free=(p,list)=>list.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>=2*tR()+3);
+function cut(a,b,cs,r){ // відрізок мінус кружки
+ const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy;let iv=[[0,1]];
+ for(const c of cs){const fx=a[0]-c[0],fy=a[1]-c[1],B=2*(fx*dx+fy*dy),C=fx*fx+fy*fy-r*r,D=B*B-4*l2*C;if(D<=0)continue;
+  const t1=(-B-Math.sqrt(D))/(2*l2),t2=(-B+Math.sqrt(D))/(2*l2),n=[];
+  for(const [s,e] of iv){if(t2<=s||t1>=e){n.push([s,e]);continue}if(t1>s)n.push([s,t1]);if(t2<e)n.push([t2,e])}iv=n}
+ return iv.filter(([s,e])=>(e-s)*Math.sqrt(l2)>.5).map(([s,e])=>[[a[0]+dx*s,a[1]+dy*s],[a[0]+dx*e,a[1]+dy*e]])}
+function paths(){
+ const r=tR(),G=clamp(+$('#tG').value|0,2,8),h=clamp(+$('#tH').value||.42,.38,1),W=.42,P=[],{x0,x1,y0,y1}=FR;
+ for(const o of [0,W])P.push([[x0+o,y0+o],[x1-o,y0+o],[x1-o,y1-o],[x0+o,y1-o],[x0+o,y0+o]]);
+ const gx=Array.from({length:G-1},(_,i)=>x0+(x1-x0)*(i+1)/G),gy=Array.from({length:G-1},(_,i)=>y0+(y1-y0)*(i+1)/G);
+ const dbl=(a,b,vert)=>{for(const o of [-W/2,W/2]){const p=vert?[a[0]+o,a[1]]:[a[0],a[1]+o],q=vert?[b[0]+o,b[1]]:[b[0],b[1]+o];
+   cut(p,q,circles,r-.15).forEach(sg=>P.push(sg))}};
+ gx.forEach(x=>dbl([x,y0+W],[x,y1-W],true));gy.forEach(y=>dbl([x0+W,y],[x1-W,y],false));
+ for(const [cx,cy] of circles){ // кружок без лінії решітки отримує перемичку
+  const dx=[x0,...gx,x1].map(v=>v-cx),dy=[y0,...gy,y1].map(v=>v-cy);
+  if(Math.min(...dx.map(Math.abs),...dy.map(Math.abs))<r-1)continue;
+  const near=a=>a.reduce((p,v)=>Math.abs(v)<Math.abs(p)?v:p),nx=near(dx),ny=near(dy);
+  if(Math.abs(nx)<Math.abs(ny))dbl([cx+Math.sign(nx)*(r-.15),cy],[cx+nx,cy],false);else dbl([cx,cy+Math.sign(ny)*(r-.15)],[cx,cy+ny],true)}
+ for(const [cx,cy] of circles){
+  for(const rr of [r,r-W])P.push(Array.from({length:73},(_,i)=>[cx+rr*Math.cos(i*Math.PI/36),cy+rr*Math.sin(i*Math.PI/36)]));
+  const ri=r-2*W+.08,k=Math.SQRT1_2;let flip=false;
+  for(let d=-ri+h/2;d<ri;d+=h){const half=Math.sqrt(ri*ri-d*d);if(half<.4)continue;
+   const pt=t=>[cx+k*t-k*d,cy+k*t+k*d],a=pt(-half),b=pt(half);P.push(flip?[b,a]:[a,b]);flip=!flip}}
+ return P}
+function gcode(){
+ const N=+$('#tN').value,B=+$('#tB').value,V=clamp(+$('#tV').value||25,10,60)*60;
+ if(!(N>=170&&N<=260&&B>=0&&B<=100))throw new Error('Перевірте температури: сопло 170–260, стіл 0–100');
+ const k=.42*.2/(Math.PI*.875*.875),f=v=>v.toFixed(3);
+ const g=['; тест першого шару, без G29','M140 S'+B,'M104 S140','M190 S'+B,'G90','M83','G28','M420 S1','M109 S'+N,'G92 E0',
+  'G1 Z2 F600','G1 X3 Y20 F6000','G1 Z0.2 F600','G1 X3 Y150 E'+f(130*k*1.6)+' F1200','G1 E-0.8 F2400','G1 Z0.6 F600'];
+ let last=null;
+ for(const p of paths()){
+  const near=last&&Math.hypot(p[0][0]-last[0],p[0][1]-last[1])<1.2;
+  if(!near){if(last)g.push('G1 E-0.8 F2400','G1 Z0.6 F600');g.push(`G1 X${f(p[0][0])} Y${f(p[0][1])} F7200`,'G1 Z0.2 F600','G1 E0.8 F2400')}
+  else g.push(`G1 X${f(p[0][0])} Y${f(p[0][1])} F7200`);
+  for(let i=1;i<p.length;i++){const l=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);g.push(`G1 X${f(p[i][0])} Y${f(p[i][1])} E${(l*k).toFixed(5)} F${V}`)}
+  last=p.at(-1)}
+ g.push('G1 E-1.5 F2400','G1 Z10 F600','G1 X0 Y210 F6000','M104 S0','M140 S0','M84 X Y E');
+ return g}
+function drawT(){
+ const cv=$('#tcv'),x=cv.getContext('2d'),k=cv.width/220,X=v=>v*k,Y=v=>cv.height-v*k;
+ x.fillStyle='#15191c';x.fillRect(0,0,cv.width,cv.height);
+ x.strokeStyle='#f59e0b';x.lineWidth=1;
+ for(const p of paths()){x.beginPath();p.forEach((q,i)=>i?x.lineTo(X(q[0]),Y(q[1])):x.moveTo(X(q[0]),Y(q[1])));x.stroke()}
+ x.fillStyle='#fff';x.font='bold 22px system-ui';x.textAlign='center';x.textBaseline='middle';
+ circles.forEach((c,i)=>{x.fillStyle='#000';x.beginPath();x.arc(X(c[0]),Y(c[1]),15,0,7);x.fill();x.fillStyle='#fff';x.fillText(i+1,X(c[0]),Y(c[1]))});
+ $('#eCirc').innerHTML=circles.map((c,i)=>`<div class="row"><b>${i+1}</b><span class="hint" style="width:90px">X${Math.round(c[0])} Y${Math.round(c[1])}</span><input data-c="${i}" type="number" step="0.01" min="0.05" max="0.8" placeholder="товщина, мм" style="width:130px"></div>`).join('');
+ store(CK,circles)}
+$('#tcv').onclick=e=>{const cv=e.target,b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*220,y=(1-(e.clientY-b.top)/b.height)*220;
+ const hit=circles.findIndex(c=>Math.hypot(c[0]-x,c[1]-y)<tR());
+ if(hit>=0)circles.splice(hit,1);else{const p=place(x,y);if(!free(p,circles)){$('#tTxt').textContent='Заблизько до іншого кружка';return}circles.push(p)}
+ $('#tTxt').textContent='';drawT()};
+$('#tAuto').onclick=()=>{
+ const r=view;if(!r){alert('Виберіть замір в історії');return}
+ const cand=[],out=[],mean=r.st.mean,fw=r.fw&&r.fw.length===r.grid.length?r.fw:null;
+ r.grid.forEach((row,j)=>row.forEach((z,i)=>cand.push({p:[r.xs[i],r.ys[j]],res:fw?Math.abs(z-fw[j][i]):0,ext:Math.abs(z-mean)})));
+ const add=q=>{const p=place(q[0],q[1]);if(out.length<9&&free(p,out))out.push(p)};
+ cand.slice().sort((a,b)=>b.ext-a.ext).slice(0,25).forEach(c=>{if(out.length<3)add(c.p)});
+ cand.slice().sort((a,b)=>b.res-a.res).forEach(c=>{if(out.length<6)add(c.p)});
+ const L=r.xs[0],R=r.xs.at(-1),F=r.ys[0],B=r.ys.at(-1);
+ [[(L+R)/2,(F+B)/2],[L,F],[R,F],[L,B],[R,B]].forEach(add);
+ circles=out;drawT()};
+$('#tGrid').onclick=()=>{circles=[];for(const y of [0,110,220])for(const x of [0,108,220])circles.push(place(x,y));drawT()};
+$('#tClr').onclick=()=>{circles=[];drawT()};
+['#tD','#tH','#tG'].forEach(q=>$(q).onchange=()=>{circles=circles.map(c=>place(c[0],c[1]));drawT()});
+$('#tFile').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([gcode().join('\n')+'\n'],{type:'text/plain'}));a.download='mesh-test.gcode';a.click()}catch(e){alert(e.message)}};
+$('#tPrint').onclick=async()=>{
+ if(running)return;let g;try{g=gcode().filter(l=>!l.startsWith(';'))}catch(e){alert(e.message);return}
+ if(!confirm('Почати друк? Лист чистий і на місці. Не закривайте вкладку і не давайте комп\'ютеру заснути.'))return;
+ busy();printing=true;const t=$('#tTxt');
+ try{if(GEO.nm){t.textContent='Запам\'ятовую стан принтера…';await takeSnap('page')}for(let i=0;i<g.length&&!abort;i++){await send(g[i]);if(i%20===0)t.textContent=i<12?'Нагрів…':`Друк ${Math.round(i/g.length*100)}%`}
+  if(abort)for(const c of ['M104 S0','M140 S0','M83','G91','G1 E-1.5 F2400','G1 Z10 F600','G90'])await send(c);
+  t.textContent=abort?'Друк зупинено, нагрів вимкнено':'Друк завершено. Дайте столу охолонути, зніміть кружки й поміряйте.';if(GEO.nm&&snap){snap.done=!abort;store(SK,snap);drawN()}}
+ catch(e){log('Збій друку: '+e.message,'err');if(writer&&!dead)try{await send('M104 S0');await send('M140 S0')}catch(x){}t.textContent='Збій друку: '+e.message+'. Гляньте, чи вимкнено нагрів.'}
+ printing=false;$('#log').scrollTop=1e9;idle()};
+/* ---------- правка сітки ---------- */
+let eMesh=null,eOrig=null;
+const geom=load(GK,null);if(geom)for(const k of 'LRFB')$('#e'+k).value=geom[k];
+function drawE(){
+ if(!eMesh){$('#eTab').innerHTML='';return}
+ let h='';const n=GEO.n;for(let j=n-1;j>=0;j--){h+='<tr>';for(let i=0;i<n;i++){const k=j*n+i,d=eMesh[k]-eOrig[k];
+  h+=`<td style="padding:2px"><input type="number" step="0.01" data-k="${k}" value="${eMesh[k].toFixed(3)}" style="width:76px${Math.abs(d)>.0005?';border-color:var(--ac);font-weight:700':''}"></td>`}h+='</tr>'}
+ $('#eTab').innerHTML=h}
+$('#eTab').onchange=e=>{const k=e.target.dataset.k,v=parseFloat(e.target.value);if(k!=null&&!isNaN(v)&&Math.abs(v)<2){eMesh[+k]=v}drawE()};
+$('#eRead').onclick=async()=>{if(running)return;try{eMesh=(await readMesh()).grid.flat();eOrig=eMesh.slice();drawE()}catch(e){alert(e.message)}};
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[p][i]))p=r;[A[i],A[p]]=[A[p],A[i]];[b[i],b[p]]=[b[p],b[i]];
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+ const x=Array(n).fill(0);for(let i=n-1;i>=0;i--){let q=b[i];for(let c=i+1;c<n;c++)q-=A[i][c]*x[c];x[i]=q/A[i][i]}return x}
+function nodeDelta(pts,d,L,R,F,B,n=GEO.n){ // pts — центри кружків, d — бажана зміна висоти в них
+ const Q=n*n,S=(n-1)*4,basis=Array.from({length:Q},(_,k)=>{const c=Array(Q).fill(0);c[k]=1;return fwModel(c,n)});
+ const at=(f,x,y)=>{const u=clamp((x-L)/(R-L)*S,0,S),v=clamp((y-F)/(B-F)*S,0,S),i=Math.min(S-1,u|0),j=Math.min(S-1,v|0),a=u-i,b=v-j,g=(p,q)=>f[q*(S+1)+p];
+  return g(i,j)*(1-a)*(1-b)+g(i+1,j)*a*(1-b)+g(i,j+1)*(1-a)*b+g(i+1,j+1)*a*b};
+ const rows=[],t=[],add=(row,v)=>{rows.push(row);t.push(v)},r=tR()/2;
+ pts.forEach((p,m)=>[[0,0],[r,0],[-r,0],[0,r],[0,-r]].forEach(o=>add(basis.map(f=>at(f,p[0]+o[0],p[1]+o[1])),d[m])));
+ for(let k=0;k<Q;k++){const e=Array(Q).fill(0);e[k]=.03;add(e,0);
+  for(const m of [k%n<n-1?k+1:-1,k<Q-n?k+n:-1])if(m>=0){const q=Array(Q).fill(0);q[k]=.1;q[m]=-.1;add(q,0)}}
+ const A=Array.from({length:Q},(_,a)=>Array.from({length:Q},(_,b)=>rows.reduce((s,w)=>s+w[a]*w[b],0))),b=Array.from({length:Q},(_,a)=>rows.reduce((s,w,m)=>s+w[a]*t[m],0));
+ return solve(A,b)}
+function split(vals,target){ // спільна частина — на Z-offset, решта — на сітку
+ const f=vals.filter(v=>v!=null).sort((a,b)=>a-b),n=f.length,med=(f[(n-1)>>1]+f[n>>1])/2;
+ return {common:med-target,pts:vals.map((v,i)=>v==null?null:i).filter(i=>i!=null),d:vals.filter(v=>v!=null).map(v=>med-v)}}
+$('#eCalc').onclick=async()=>{
+ if(running)return;if(!eMesh){alert('Спочатку зчитайте сітку');return}
+ const vals=[...document.querySelectorAll('#eCirc input')].map(q=>q.value===''?null:+q.value),target=+$('#eT').value,f=vals.filter(v=>v!=null);
+ if(f.length<3||f.some(v=>!(v>=.05&&v<=.8))||!(target>=.1&&target<=.4)){alert('Введіть товщину щонайменше трьох кружків (0.05–0.8 мм)');return}
+ const r=split(vals,target),delta=nodeDelta(r.pts.map(i=>circles[i]),r.d,+$('#eL').value,+$('#eR').value,+$('#eF').value,+$('#eB').value);
+ eMesh=eOrig.map((v,k)=>+(v+delta[k]).toFixed(4));drawE();
+ const z=await readZoff('перед правкою'),b=$('#eZ');let t=`Спільне відхилення ${sg(r.common)} мм. `;
+ b.hidden=true;
+ if(z!=null&&Math.abs(r.common)>=.005){if(Math.abs(r.common)>.3)t+='Забагато для автоматичної правки — перевірте виміри.';
+  else{const nz=+(z-r.common).toFixed(2);t+=`Z-offset: ${z.toFixed(2)} → ${nz.toFixed(2)}.`;b.textContent=`Записати Z-offset ${nz.toFixed(2)}`;b.dataset.z=nz.toFixed(2);b.hidden=false}}
+ $('#eInfo').textContent=t+' Змінені вузли виділені в таблиці.'};
+$('#eZ').onclick=async()=>{const b=$('#eZ'),z=b.dataset.z;if(running||!writer||!confirm(`M851 Z${z} і M500?`))return;busy();
+ try{await send('M851 Z'+z);await send('M500');await readZoff('за кружками');b.hidden=true;$('#eInfo').textContent=`Z-offset ${z} записано.`}catch(e){alert(e.message)}idle()};
+$('#eWrite').onclick=async()=>{
+ if(running||!eMesh){if(!eMesh)alert('Спочатку зчитайте сітку');return}
+ if(!confirm('Записати змінену сітку в принтер і зберегти?'))return;busy();
+ try{await backup();
+  if(GEO.nm){ // різниця стає поправкою, наступні автокалібрування її збережуть
+   for(let k=0;k<eMesh.length;k++){const d=eMesh[k]-eOrig[k];if(Math.abs(d)<.0005)continue;const o=await send(`M8021 I${k%GEO.n} J${k/GEO.n|0} Q${d.toFixed(3)}`);if(/Unknown command|Error/i.test(o.join(' ')))throw new Error(o.join(' '))}await send('M420 S1')}
+  else{await send('M420 S0');
+  for(let k=0;k<36;k++){const o=await send(`M421 I${k%6} J${k/6|0} Z${eMesh[k].toFixed(4)}`);if(/Unknown command|Error/i.test(o.join(' ')))throw new Error(o.join(' '))}
+  await send('M420 S1')}
+  const m=(await readMesh()).grid.flat(),bad=m.filter((v,k)=>Math.abs(v-eMesh[k])>.0016).length;
+  if(bad)throw new Error(`не збігаються ${bad} вузлів, M500 НЕ надіслано`);
+  await send('M500');eOrig=eMesh.slice();drawE();log('Змінену сітку записано і збережено','inf')}
+ catch(e){alert('Не записано: '+e.message)}
+ idle()};
+/* ---------- вкладки ---------- */
+function go(t){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false')});store('e3v3se_tab_v1',t);if(t==='map')drawMapTab();window.scrollTo(0,0)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-t],[data-go]');if(b)go(b.dataset.t||b.dataset.go)});
+function calNote(){const n=$('#calN');n.innerHTML=!writer?'Підключіть принтер кнопкою вгорі праворуч.':!GEO.nm?'У принтері інша прошивка, кроки 1 і 3 працюють лише з NM1. <button data-go="flash">Перейти до прошивання</button>':oldNM()?'Є оновлення NM1b: виправлено курсор меню після ручної правки точок. <button data-go="flash">Оновити</button>':'';$('#aOld').hidden=!(writer&&oldNM()&&!A.up);$('#aHave').hidden=!(writer&&GEO.nm&&!oldNM()&&A.step<4)}
+function oldNM(){return !!GEO.nm&&FWV==='V1.1.0_NM1'}
+$('#aUp').onclick=()=>{A.pend=null;A.up=true;aGo(2);aMsg('');calNote()};
+
+/* ---------- карта плиткою ---------- */
+const dark=()=>matchMedia('(prefers-color-scheme:dark)').matches;
+const RAMP={l:{n:'#efefef',r:['#f6c9c4','#ec8f88','#e34948','#b3282b'],b:['#c5d8f4','#8bb3ea','#3f7fd8','#1f57a8']},d:{n:'#383838',r:['#5c3a39','#8a4341','#c94a48','#ff8580'],b:['#35445c','#3d5f91','#4a86d6','#8fbdf7']}};
+const rgb=h=>[1,3,5].map(k=>parseInt(h.substr(k,2),16));
+function tileCol(t,dk){const R=RAMP[dk?'d':'l'],s=[R.n,...(t<0?R.b:R.r)].map(rgb),u=Math.min(1,Math.abs(t))*(s.length-1),i=Math.min(s.length-2,Math.floor(u));return s[i].map((v,k)=>Math.round(v+(s[i+1][k]-v)*(u-i)))}
+const ink=c=>{const l=c.map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*l[0]+.7152*l[1]+.0722*l[2]>.27?'#191919':'#ffffff'};
+/* g[j][i] у мм, рядок 0 = передній край. o: {w: ширина, max, title, sub, dark} */
+function tiles(cv,g,o={}){
+ const W=o.w||560,dk=o.dark??dark(),n=g.length,k=W/560,T=o.title?86*k:0,L=64*k,B=(o.title?96:62)*k,top=T+30*k,S=(W-L-10*k)/n,H=top+S*n+B,D=o.scale||2,x=cv.getContext('2d'),F='Inter,system-ui,"Segoe UI",sans-serif';
+ cv.width=W*D;cv.height=H*D;x.setTransform(D,0,0,D,0,0);x.clearRect(0,0,W,H);
+ const I=dk?'#efefef':'#191919',M=dk?'#a5a5a5':'#666666',max=o.max||Math.max(.05,...g.flat().map(Math.abs)),X=nodesX(),Y=nodesY();
+ if(o.title){x.fillStyle=dk?'#191919':'#ffffff';x.fillRect(0,0,W,H);x.fillStyle=I;x.textAlign='left';x.textBaseline='top';x.font=`700 ${22*k}px ${F}`;x.fillText(o.title,18*k,18*k,W-36*k);x.fillStyle=M;x.font=`${14*k}px ${F}`;x.fillText(o.sub||'',18*k,50*k,W-36*k)}
+ x.textBaseline='middle';x.textAlign='center';
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=g[j][i],c=tileCol(v/max,dk),px=L+i*S,py=top+(n-1-j)*S,q=1.6*k;x.fillStyle=`rgb(${c})`;x.beginPath();x.roundRect?x.roundRect(px+q,py+q,S-2*q,S-2*q,4*k):x.rect(px+q,py+q,S-2*q,S-2*q);x.fill();
+  x.fillStyle=ink(c);x.font=`600 ${(o.fs||17)*k}px ${F}`;x.fillText(smm(Math.abs(v)<.005?0:v),px+S/2,py+S/2)}
+ const ins=X.map(v=>v>=GEO.L-.01&&v<=GEO.R+.01),iny=Y.map(v=>v>=GEO.F-.01&&v<=GEO.B+.01),a=ins.indexOf(true),b=ins.lastIndexOf(true),c=iny.indexOf(true),d=iny.lastIndexOf(true);
+ if(!o.noFrame&&a>=0&&c>=0){x.strokeStyle=I;x.lineWidth=1.6*k;x.setLineDash([7*k,5*k]);x.strokeRect(L+a*S,top+(n-1-d)*S,(b-a+1)*S,(d-c+1)*S);x.setLineDash([])}
+ x.fillStyle=M;x.font=`${13*k}px ${F}`;X.forEach((v,i)=>x.fillText(+v.toFixed(1),L+i*S+S/2,top+n*S+13*k));x.textAlign='right';Y.forEach((v,j)=>x.fillText(+v.toFixed(1),L-9*k,top+(n-1-j)*S+S/2));
+ x.textAlign='center';x.font=`600 ${12.5*k}px ${F}`;x.fillText('ЗАДНІЙ КРАЙ',L+n*S/2,top-14*k);x.fillText('ПЕРЕДНІЙ КРАЙ · X, мм',L+n*S/2,top+n*S+36*k);x.save();x.translate(12*k,top+n*S/2);x.rotate(-Math.PI/2);x.fillText('Y, мм',0,0);x.restore();
+ if(o.title){const y=top+n*S+66*k,w=120*k;for(let q=0;q<w;q++){x.fillStyle=`rgb(${tileCol((o.neg?-1+2*q/w:q/w),dk)})`;x.fillRect(L+q,y,1.5,11*k)}x.fillStyle=M;x.font=`${12.5*k}px ${F}`;x.textAlign='left';x.fillText(`${o.neg?smm(-max):'0'} … ${smm(max)} мм`,L+w+10*k,y+6*k);if(!o.noFrame){x.textAlign='right';x.fillText('у рамці щуп міряє сам',L+n*S,y+6*k)}}
+ cv.style.aspectRatio=`${W}/${H}`}
+
+const MK='e3v3se_state_v1';let mapS=load(MK,null),mapV=load('e3v3se_mapv_v1','corr');
+function keepState(s){mapS={ts:new Date().toISOString(),corr:s.corr,z:s.z,mesh:s.mesh,geo:{...GEO}};store(MK,mapS);if($('#p-map').classList.contains('on'))drawMapTab()}
+function mapInfo(){
+ const c=mapS.corr,m=mapS.mesh;
+ if(mapV==='shape'){const g=m.map((r,j)=>r.map((v,i)=>v-c[j][i])),f=g.flat();return {g,title:`Форма столу: перепад ${mm(Math.max(...f)-Math.min(...f))} мм`,sub:'Як стіл бачить CR-Touch. Червоне вище, синє нижче. Принтер це враховує сам.'}}
+ if(mapV==='sum')return {g:m,title:'Висота, за якою їде сопло',sub:'Форма столу разом із поправками: саме це принтер додає під час друку.'};
+ const f=c.flat(),n=c.length,l=avg(c.flatMap(r=>r.slice(0,2))),r=avg(c.flatMap(q=>q.slice(-2))),b=avg(c.slice(-2).flat()),fr=avg(c.slice(0,2).flat());
+ let t='Поправки сопла: всюди майже однакові';
+ if(Math.max(...f.map(Math.abs))<.005)t='Поправок поки немає';
+ else if(Math.max(Math.abs(l-r),Math.abs(b-fr))>.04)t=Math.abs(l-r)>=Math.abs(b-fr)?(l>r?'Поправки сопла: зліва більші, справа менші':'Поправки сопла: справа більші, зліва менші'):(b>fr?'Поправки сопла: ззаду більші, спереду менші':'Поправки сопла: спереду більші, ззаду менші');
+ return {g:c,title:t,sub:'На скільки міліметрів сопло пройде вище, ніж показав CR-Touch.'}}
+function drawMapTab(){
+ document.querySelectorAll('#mSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===mapV));
+ const has=!!mapS;['#mC','#mL','#mPng'].forEach(q=>$(q).hidden=!has);if(!has)return;
+ if(!GEO.nm&&mapS.geo)GEO={...mapS.geo};
+ const o=mapInfo(),f=o.g.flat(),max=Math.max(.05,...f.map(Math.abs)),neg=Math.min(...f)<-.015;$('#mT').textContent=o.title;$('#mS').textContent=o.sub;
+ tiles($('#mC'),o.g,{w:640,max});const dk=dark();$('#mG').innerHTML=`${neg?smm(-max):'0'}<em style="background:linear-gradient(90deg,${[0,.25,.5,.75,1].map(q=>`rgb(${tileCol(neg?q*2-1:q,dk)})`)})"></em>${smm(max)} мм`;
+ $('#mW').textContent=`Зчитано ${fmt(mapS.ts)}, Z-offset ${mm(mapS.z)}`}
+$('#mSeg').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;mapV=b.dataset.m;store('e3v3se_mapv_v1',mapV);drawMapTab()};
+$('#mPng').onclick=()=>{const o=mapInfo(),f=o.g.flat(),c=document.createElement('canvas');tiles(c,o.g,{w:900,scale:1.6,dark:false,title:o.title,sub:o.sub,neg:Math.min(...f)<-.015});c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`ender3-${mapV==='corr'?'corrections':mapV==='shape'?'bed-shape':'nozzle-path'}.png`;a.click()})};
+/* ---------- NM1: правка за кружками, поправки M8021 ---------- */
+const SK='e3v3se_print_v1',NK='e3v3se_norm_v1',UK='e3v3se_undo_v1';
+let snap=load(SK,null),plan=null,manual0=null;
+const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const cm2=v=>Math.abs(v).toFixed(2).replace('.',','),mm=v=>(v<0?'−':'')+cm2(v),smm=v=>(v>0?'+':v<0?'−':'')+cm2(v);
+const gmax=(a,b)=>Math.max(...a.map((r,j)=>Math.max(...r.map((v,i)=>Math.abs(v-(b?b[j][i]:0))))));
+const med=a=>{const f=a.slice().sort((x,y)=>x-y),n=f.length;return (f[(n-1)>>1]+f[n>>1])/2};
+async function readState(){
+ const corr=await readCorr(),z=parseZ(await send('M851'));if(z===null)throw new Error('не вдалось зчитати Z-offset');
+ const s={corr,z,mesh:(await readMesh()).grid};keepState(s);return s}
+// Стан принтера на момент друку. Усе рахується від нього, тому ті самі кружки не можна застосувати двічі
+async function takeSnap(src){const s=await readState();snap={ts:new Date().toISOString(),src,done:src==='file',circles:circles.map(c=>c.slice()),r:tR(),corr:s.corr,z:s.z,vals:[],applied:null};store(SK,snap);hidePlan();drawN()}
+function drawN(){
+ const I=$('#nInfo');$('#nAsk').hidden=!snap;
+ if(!snap){I.innerHTML='<p class="hint">Спершу надрукуйте кружки (крок 2). Тут з\'являться поля для товщини.</p>';$('#nCirc').innerHTML='';return}
+ I.innerHTML=`<div>Друк ${esc(fmt(snap.ts))} · Z-offset ${mm(snap.z)} · кружків: ${snap.circles.length}</div>`
+  +(snap.done?'':'<div class="warn">Цей друк не дійшов до кінця. Впишіть товщину лише тих кружків, що вийшли.</div>')
+  +(snap.applied?`<div class="warn">Ці кружки вже застосовано ${esc(fmt(snap.applied))}. Якщо виправите число й запишете ще раз, зміна не подвоїться. Щоб перевірити результат, надрукуйте нові кружки.</div>`:'');
+ $('#nCirc').innerHTML=snap.circles.map((c,i)=>`<label><b>${i+1}</b><span class="hint">X${Math.round(c[0])} Y${Math.round(c[1])}</span><input data-v="${i}" type="number" step="0.01" min="0.05" max="0.8" placeholder="мм" value="${snap.vals[i]??''}"></label>`).join('')}
+$('#nCirc').oninput=e=>{const i=e.target.dataset.v;if(i==null)return;snap.vals[+i]=e.target.value===''?null:+e.target.value;store(SK,snap);hidePlan()};
+const LOOK={ok:'Z-offset не зміниться, вирівняються лише місця, що відрізняються. Середню товщину цих кружків сторінка запам\'ятає як норму для листа.',ridge:'Пластику тісно: сопло підніметься на 0,03 мм по всьому столу.',gap:'Сопло опуститься на 0,02 мм по всьому столу. Якщо відстає лише в одному місці, спершу протріть лист спиртом.',num:'Шар друкується товщиною 0,20 мм. Рельєфний лист додає до виміру кілька сотих, тому для нього правильною може бути, наприклад, 0,23.'};
+function look(){const v=$('#nLook').value;$('#nLookH').textContent=LOOK[v];$('#nNormR').hidden=v!=='num'}
+$('#nLook').onchange=()=>{look();hidePlan()};$('#nNorm').onchange=()=>{const v=+$('#nNorm').value;if(v>=.1&&v<=.4)store(NK,v);hidePlan()};
+/* Плавно розносить різницю в кружках на вузли: поруч із кружком повна, далі сходить до нуля */
+function spreadD(pts,d,xs,ys){
+ const l2=2*55*55,s2=.0025,k=(a,b)=>s2*Math.exp(-((a[0]-b[0])**2+(a[1]-b[1])**2)/l2);
+ const w=solve(pts.map((a,i)=>pts.map((b,j)=>k(a,b)+(i===j?.0001:0))),d.slice());
+ return ys.map(y=>xs.map(x=>{const v=pts.reduce((q,p,i)=>q+w[i]*k(p,[x,y]),0);return Math.abs(v)<.003?0:+v.toFixed(3)}))}
+function heightAt(grid){ // як у прошивці: Catmull-Rom, далі лінійно
+ const f=fwModel(grid.flat(),GEO.n),S=(GEO.n-1)*4;
+ return (x,y)=>{const u=clamp((x-GEO.x0)/GEO.dx*4,0,S),v=clamp((y-GEO.y0)/GEO.dy*4,0,S),i=Math.min(S-1,u|0),j=Math.min(S-1,v|0),a=u-i,b=v-j,g=(p,q)=>f[q*(S+1)+p];
+  return g(i,j)*(1-a)*(1-b)+g(i+1,j)*a*(1-b)+g(i,j+1)*(1-a)*b+g(i+1,j+1)*a*b}}
+const discAvg=(h,c,r)=>avg([[0,0],...Array.from({length:8},(_,k)=>[Math.cos(k*Math.PI/4)*r*.6,Math.sin(k*Math.PI/4)*r*.6])].map(o=>h(c[0]+o[0],c[1]+o[1])));
+const NOISE=.0125; // різниця в 0.01 мм — це похибка штангенциркуля
+function circlePlan(live){
+ const v=snap.circles.map((c,i)=>({i,c,t:snap.vals[i]})).filter(q=>q.t!=null&&!isNaN(q.t));
+ if(v.length<3)throw new Error('впишіть товщину щонайменше трьох кружків');
+ const odd=v.find(q=>!(q.t>=.05&&q.t<=.8));if(odd)throw new Error(`кружок ${odd.i+1}: товщина ${odd.t} мм не схожа на перший шар`);
+ const m=med(v.map(q=>q.t)),far=v.find(q=>Math.abs(q.t-m)>.2);
+ if(far)throw new Error(`кружок ${far.i+1} відрізняється від решти на ${mm(Math.abs(far.t-m))} мм. Поміряйте його ще раз або лишіть поле порожнім`);
+ const L=$('#nLook').value,norm=+$('#nNorm').value;
+ if(L==='num'&&!(norm>=.1&&norm<=.4))throw new Error('правильна товщина має бути від 0,10 до 0,40 мм');
+ let dz=L==='ridge'?.03:L==='gap'?-.02:L==='num'?+(norm-m).toFixed(2):0;
+ if(Math.abs(dz)<.0125&&L==='num')dz=0;
+ if(Math.abs(dz)>.1)throw new Error(`середня товщина ${mm(m)} мм надто далека від ${mm(norm)}. Перевірте виміри та висоту шару`);
+ const d=v.map(q=>Math.abs(m-q.t)<NOISE?0:m-q.t),dl=spreadD(v.map(q=>q.c),d,nodesX(),nodesY()),h=heightAt(dl);
+ const corr=snap.corr.map((r,j)=>r.map((c,i)=>+(c+dl[j][i]).toFixed(3))),z=+(snap.z+dz).toFixed(2),notes=[];
+ const loc=v.filter((q,k)=>d[k]);
+ if(Math.max(...d.map(Math.abs))>.05||Math.abs(dz)>.05)notes.push('!Правка велика. Після запису надрукуйте кружки ще раз: друге коло буде точнішим.');
+ notes.push(dz?`Z-offset: ${mm(snap.z)} → <b>${mm(z)}</b>, сопло ${dz>0?'вище':'нижче'} на ${mm(Math.abs(dz))} мм скрізь.`:`Z-offset лишається <b>${mm(z)}</b>.`);
+ notes.push(loc.length?`Місцева правка біля кружків: ${loc.map(q=>`<b>${q.i+1}</b> (${smm(m-q.t)})`).join(', ')}. Решта збігається в межах похибки виміру.`:'Кружки збігаються в межах похибки виміру, місцевих правок не треба.');
+ const diff=q=>gmax(live.corr,q.corr)>.0015||Math.abs(live.z-q.z)>.0015;
+ if(diff(snap)&&(!snap.after||diff(snap.after)))notes.push('!Після цього друку поправки або Z-offset уже змінювали. Рахую від стану на момент друку, тож ті зміни буде замінено.');
+ return {kind:'circ',title:'Що зміниться за кружками',corr,z,notes,norm:L==='ok'?+m.toFixed(3):null,circ:v.map(q=>({n:q.i+1,c:q.c,was:q.t,will:q.t+discAvg(h,q.c,snap.r)+dz}))}}
+function hidePlan(){plan=null;$('#nPlan').hidden=true}
+function showPlan(p,live){
+ plan=p;if(!p.stay)$(p.kind==='circ'?'#slotCal':'#slotMap').appendChild($('#nPlan'));$('#nPlan').hidden=false;$('#nPT').textContent=p.title;
+ $('#nPN').innerHTML=p.notes.map(t=>t[0]==='!'?`<div class="warn">${t.slice(1)}</div>`:`<div>${t}</div>`).join('');
+ const dz=p.z==null?0:p.z-live.z,d=p.corr.map((r,j)=>r.map((v,i)=>v-live.corr[j][i]+dz)),r1=Math.max(.03,gmax(d)),r2=Math.max(.05,gmax(p.corr));
+ tiles($('#nD'),d,{max:r1,noFrame:true,fs:18});tiles($('#nA'),p.corr,{max:r2,noFrame:true,fs:18});
+ $('#nPC').innerHTML=p.circ?'<tr><th>Кружок</th><th>Було, мм</th><th>Має стати, мм</th></tr>'+p.circ.map(q=>`<tr><td>${q.n} · X${Math.round(q.c[0])} Y${Math.round(q.c[1])}</td><td>${mm(q.was)}</td><td>${mm(q.will)}</td></tr>`).join(''):'';
+ $('#nMeshR').hidden=!p.fileMesh;$('#nMesh').checked=false;
+ const same=gmax(p.corr,live.corr)<.0006&&(p.z==null||Math.abs(p.z-live.z)<.004)&&!p.fileMesh;
+ $('#nGo').hidden=same;$('#nNo').hidden=false;$('#nNo').textContent=same?'Закрити':'Не записувати';$('#nUndo').hidden=true;
+ res(same?'Принтер уже має саме такі значення, записувати нічого.':'',true);
+ if(same&&p.kind==='circ')applied(p);
+ $('#nPlan').scrollIntoView({behavior:'smooth',block:'nearest'})}
+function res(t,ok){const e=$('#nRes');e.textContent=t;e.className='res '+(ok?'ok':'er')}
+function applied(p){if(p.kind!=='circ')return;snap.applied=new Date().toISOString();snap.after={corr:p.corr,z:p.z};store(SK,snap);if(p.norm){store(NK,p.norm);$('#nNorm').value=p.norm.toFixed(2)}drawN()}
+async function must(c){const o=await send(c);if(/Unknown command|Error/i.test(o.join(' ')))throw new Error('принтер не прийняв '+c);return o}
+async function writePlan(p){
+ const live=await readState(),mesh=p.fileMesh&&$('#nMesh').checked?p.fileMesh:null;let touched=false;await backup();
+ try{
+  touched=true;
+  if(p.corr.flat().every(v=>!v))await must('M8021 C');
+  else for(let j=0;j<GEO.n;j++)for(let i=0;i<GEO.n;i++)if(Math.abs(p.corr[j][i]-live.corr[j][i])>.0004)await must(`M8021 I${i} J${j} Z${p.corr[j][i].toFixed(3)}`);
+  if(mesh){await must('M420 S0');for(let j=0;j<GEO.n;j++)for(let i=0;i<GEO.n;i++)await must(`M421 I${i} J${j} Z${mesh[j][i].toFixed(3)}`)}
+  if(p.z!=null&&Math.abs(p.z-live.z)>.004)await must('M851 Z'+p.z.toFixed(2));
+  await must('M420 S1');
+  const now=await readState(),want=mesh||live.mesh.map((r,j)=>r.map((v,i)=>v+p.corr[j][i]-live.corr[j][i]));
+  if(gmax(now.corr,p.corr)>.0011||gmax(now.mesh,want)>.0026||(p.z!=null&&Math.abs(now.z-p.z)>.004))throw new Error('принтер показує не ті значення, що надіслано');
+  if(!/Settings Stored/i.test((await send('M500')).join(' ')))throw new Error('принтер не підтвердив збереження (M500)')}
+ catch(e){if(touched&&writer)try{await send('M501');log('Повернуто збережені раніше налаштування (M501)','inf');await readState()}catch(x){}throw e}
+ store(UK,{ts:new Date().toISOString(),title:p.title,corr:live.corr,z:live.z});
+ if(p.z!=null&&Math.abs(p.z-live.z)>.004)addZ(p.z,p.kind==='circ'?'за кружками':'поправки')}
+$('#nGo').onclick=async()=>{if(running||!plan)return;const p=plan;busy();res('Записую…',true);
+ try{await writePlan(p);applied(p);$('#nGo').hidden=true;$('#nNo').textContent='Закрити';$('#nUndo').hidden=false;$('#nMeshR').hidden=true;
+  res(p.kind==='circ'?'Записано, перевірено і збережено. Калібрувати заново не треба. Щоб побачити результат, надрукуйте кружки ще раз.':'Записано, перевірено і збережено. Перевірте кружками на вкладці «Калібрувати».',true)}
+ catch(e){res('Не записано: '+e.message+'. У принтері лишились попередні налаштування.',false)}idle()};
+$('#nNo').onclick=hidePlan;
+const nRun=f=>async()=>{if(running||!writer)return;busy();try{if(!GEO.nm)throw new Error('це працює лише з прошивкою NM1');await f()}catch(e){$('#nPlan').hidden=true;alert('Не вийшло: '+e.message)}idle()};
+$('#nCalc').onclick=nRun(async()=>{const s=await readState();showPlan(circlePlan(s),s)});
+$('#nSnap').onclick=()=>{if(confirm('Взяти поточні поправки й Z-offset принтера за стан на момент друку? Це правильно, лише якщо після друку ви нічого не міняли. Кружки беру ті, що зараз на картинці.'))nRun(()=>takeSnap('file'))()};
+$('#nUndo').onclick=nRun(async()=>{const u=load(UK,null);if(!u)throw new Error('немає попереднього стану');const s=await readState();showPlan({stay:true,title:'Повернути як було',corr:u.corr,z:u.z,notes:[`Поправки й Z-offset (${mm(u.z)}), які були до запису ${esc(fmt(u.ts))}.`]},s)});
+$('#nShow').onclick=nRun(async()=>{hidePlan();fillTab((await readState()).corr);drawMapTab()});
+function smoothFit(c){ // поверхня другого порядку: без випадкових похибок окремих вузлів
+ const n=GEO.n,u=k=>k/(n-1)*2-1,b=(i,j)=>[1,u(i),u(j),u(i)*u(j),u(i)**2,u(j)**2],A=Array.from({length:6},()=>Array(6).fill(0)),t=Array(6).fill(0);
+ c.forEach((r,j)=>r.forEach((v,i)=>{const q=b(i,j);q.forEach((p,k)=>{t[k]+=p*v;q.forEach((o,l)=>A[k][l]+=p*o)})}));
+ const w=solve(A,t);return c.map((r,j)=>r.map((_,i)=>+b(i,j).reduce((q,p,k)=>q+p*w[k],0).toFixed(2)))}
+$('#nSmooth').onclick=nRun(async()=>{const s=await readState(),c=smoothFit(s.corr);showPlan({title:'Плавна поправка замість поточної',corr:c,z:null,notes:[`Загальна форма лишається, випадкові стрибки між сусідніми вузлами зникають. Найбільша зміна у вузлі: ${mm(gmax(c,s.corr))} мм.`,'Корисно після правок папірцем. Після запису перевірте кружками.']},s)});
+$('#nClr').onclick=nRun(async()=>{const s=await readState(),f=s.corr.flat(),c=s.corr.map(r=>r.map(()=>0));showPlan({title:'Обнулити всі поправки',corr:c,z:null,notes:[`!Різниця між CR-Touch і соплом знову ляже на перший шар: місцями сопло опуститься до ${mm(Math.max(0,...f))} мм і може зачепити лист. Перед друком перевірте Z-offset.`]},s)});
+$('#nBak').onclick=nRun(backup);
+function parseBackup(t){const n=GEO.n,g=()=>Array.from({length:n},()=>Array(n).fill(null)),C=g(),M=g();let z=null;
+ for(const l of t.split(/\r?\n/)){let m=l.match(/^\s*(M8021|M421)\s+I(\d+)\s+J(\d+)\s+Z(-?\d+(?:\.\d+)?)\s*(?:;.*)?$/);
+  if(m){const i=+m[2],j=+m[3],v=+m[4];if(i>=n||j>=n||Math.abs(v)>2)throw new Error('у файлі неможливе значення: '+l.trim().slice(0,40));(m[1]==='M8021'?C:M)[j][i]=v;continue}
+  m=l.match(/^\s*M851\b.*?\bZ(-?\d+(?:\.\d+)?)/);if(m)z=+m[1]}
+ const full=q=>q.flat().every(v=>v!==null);if(!full(C))throw new Error('у файлі немає повної сітки поправок M8021. Можливо, це копія від штатної прошивки');
+ if(z!==null&&!(z<0&&z>-5))throw new Error('у файлі дивний Z-offset: '+z);
+ return {corr:C,mesh:full(M)?M:null,z,date:(t.match(/^; копія сітки (.+)$/m)||[])[1]||''}}
+$('#nFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();e.target.value='';await nRun(async()=>{const b=parseBackup(t),s=await readState();
+ showPlan({title:'Відновити з файлу',corr:b.corr,z:b.z,fileMesh:b.mesh,notes:[`Копія${b.date?' від '+esc(b.date):''}: ${esc(f.name)}.`,b.z===null?`Z-offset у файлі не записаний, лишається нинішній ${mm(s.z)}.`:`Z-offset: ${mm(s.z)} → <b>${mm(b.z)}</b>.`]},s)})()};
+function fillTab(c){manual0=c;$('#nTab').innerHTML=c.map((r,j)=>'<tr>'+r.map((v,i)=>`<td style="padding:2px"><input type="number" step="0.01" min="-2" max="2" data-i="${i}" data-j="${j}" value="${v.toFixed(3)}" title="X${nodesX()[i]} Y${nodesY()[j]}"></td>`).join('')+'</tr>').reverse().join('')}
+$('#nManD').ontoggle=()=>{if($('#nManD').open&&!manual0&&writer&&!running)nRun(async()=>fillTab(await readCorr()))()};
+$('#nMan').onclick=nRun(async()=>{if(!manual0){fillTab(await readCorr());return}const s=await readState(),c=s.corr.map(r=>r.slice());
+ $('#nTab').querySelectorAll('input').forEach(q=>{const v=parseFloat(q.value),i=+q.dataset.i,j=+q.dataset.j;if(isNaN(v)||Math.abs(v)>2)throw new Error(`вузол X${nodesX()[i]} Y${nodesY()[j]}: потрібне число від −2 до 2`);if(Math.abs(v-manual0[j][i])>.0004)c[j][i]=v});
+ showPlan({title:'Ручна правка вузлів',corr:c,z:null,notes:['Змінюються лише вузли, які ви виправили.']},s)});
+$('#nNorm').value=(+load(NK,.2)).toFixed(2);look();document.body.classList.toggle('nm',load('e3v3se_nm_v1',1)!==2);drawN();
+drawT();
+/* ---------- помічник прошивання ---------- */
+const AK='e3v3se_flash_v1',BINS={"37c6703d1e763c949c02e9bc542a39e2dd92d4f3ab12c2bb9dfec4c2a769cbe2": "нова прошивка NM1b", "5540f1da53ab99a61803e905ce7b69f009022f9f719db3100fbb268e412cb33f": "штатна v1.1.0"};
+let A=load(AK,{step:0,bk:null});
+const CFG=/^M(92|145|20[13456]|30[14]|85[12]|900|603|412|906|913|569|593)\b/;
+const norm=l=>l.replace(/^echo:\s*/,'').replace(/;.*/,'').trim().split(/\s+/).map(t=>{const m=t.match(/^([A-Z])(-?\d+(?:\.\d+)?)$/);return m?m[1]+(+m[2]):t}).join(' ');
+const cfgOf=o=>o.map(norm).filter(l=>CFG.test(l));
+function aShow(){document.querySelectorAll('#steps>li').forEach(li=>{const n=+li.dataset.s;li.className=n<A.step?'done':n===A.step?'on':''})}
+function aGo(n){A.step=n;store(AK,A);aShow()}
+function aMsg(t,ok){const e=$('#aOut');e.textContent=t;e.className='res '+(ok?'ok':'er')}
+$('#steps').onclick=e=>{const li=e.target.closest('#steps>li');if(li&&e.target.parentElement===li)aGo(+li.dataset.s)};
+const aRun=f=>async()=>{if(running||!writer){if(!writer)aMsg('Спершу натисніть «Підключитись» угорі.');return}busy();try{await f()}catch(e){aMsg('Не вийшло: '+e.message)}idle()};
+$('#aFit').onclick=()=>{aGo(1);aMsg('')};
+$('#aSave').onclick=aRun(async()=>{
+ await detect();if(GEO.nm&&!oldNM()){aGo(7);aMsg('Нова прошивка вже стоїть, прошивати не треба.',true);return}
+ if(oldNM()){$('#aUp').onclick();return}
+ if(!/Ender-3 V3 SE/i.test(MT))throw new Error(`принтер називає себе «${MT||'невідомо'}». Ця прошивка лише для Ender-3 V3 SE`);
+ {const v=FWV.match(/^V1\.0\.(\d+)$/);if(v&&+v[1]<6)throw new Error(`заводська прошивка ${FWV} застара. Спершу оновіть принтер до 1.0.6 файлами з сайту Creality`);
+  if(v&&+v[1]>6&&!confirm(`Заводська прошивка ${FWV} новіша за 1.0.6. Така буває на платах C14, для яких NM1 не підходить. На екрані Control → Info точно написано CR4NS200320C13?`))throw new Error('спершу з\'ясуйте версію плати')}
+ const m=await send('M503'),c=cfgOf(m),need=['M92','M203','M201','M204','M205','M301','M304','M851'];const miss=need.filter(k=>!c.some(l=>l.startsWith(k+' ')));
+ if(miss.length)throw new Error('у відповіді принтера бракує '+miss.join(', ')+'. Спробуйте ще раз.');
+ const g=await send('M420 V');A.bk={ts:new Date().toISOString(),fw:FWV,cfg:c,m503:m,mesh:g};A.pend=null;$('#aFil').value=c.includes('M412 S1')?'1':'0';aGo(2);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'e3v3se-backup',...A.bk},null,1)],{type:'application/json'}));a.download=`ender3-settings-${A.bk.ts.slice(0,16).replace(/[:T]/g,'-')}.json`;a.click();
+ aMsg(`Збережено налаштувань: ${c.length}, прошивка ${FWV}. ${c.find(l=>/^M851/.test(l))}. Перевірте, що файл з'явився у завантаженнях.`,true)});
+$('#aLoad').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(j.kind!=='e3v3se-backup'||!Array.isArray(j.cfg)||j.cfg.some(l=>!CFG.test(l)||/[\n\r]/.test(l)))throw new Error('це не файл налаштувань з цієї сторінки');A.bk=j;aGo(Math.max(2,A.step));aMsg(`Відкрито налаштування від ${fmt(j.ts)}, прошивка ${j.fw}.`,true)}catch(x){aMsg('Не вийшло: '+x.message)}};
+$('#aBin').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=await f.arrayBuffer(),h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(v=>v.toString(16).padStart(2,'0')).join('');
+ const k=BINS[h];A.pend=k||null;store(AK,A);aMsg(k?`Файл цілий: ${k}, ${b.byteLength} байтів. Скопіюйте на карту саме його.`:'Цей файл не збігається з жодним із архіву. Не прошивайте його.',!!k)};
+$('#aCard').onclick=()=>{if(!A.bk&&!A.up){aMsg('Спершу збережіть налаштування (крок 2).');return}if(!A.pend){aMsg('Спершу виберіть файл .bin, щоб сторінка його перевірила.');return}aGo(3);aMsg('')};
+$('#aFl').onclick=()=>{aGo(4);aMsg('')};
+$('#aChk').onclick=aRun(async()=>{const v=await detect();
+ if(A.pend&&/штатна/.test(A.pend)?GEO.nm:!GEO.nm)throw new Error(`принтер відповідає як ${v}. Прошивка не змінилась: перейменуйте .bin і повторіть крок 4.`);
+ if(A.pend&&/NM1b/.test(A.pend)&&oldNM())throw new Error('на принтері досі попередня NM1. Перейменуйте .bin і повторіть крок 4.');
+ if(A.up){A.up=false;aGo(7);aMsg(`Оновлено до ${v}. Налаштування й поправки на місці.`,true);calNote();return}
+ aGo(5);aMsg(`Працює прошивка ${v}.`+(GEO.nm&&!GEO.room?' Для детальної карти замала мікросхема пам\'яті, решта доступна.':''),true)});
+$('#aRes').onclick=aRun(async()=>{if(!A.bk)throw new Error('немає збережених налаштувань, відкрийте файл у кроці 2');
+ const fil=GEO.nm?'M412 S'+$('#aFil').value:null,cfg=A.bk.cfg.filter(c=>!fil||!/^M412\b/.test(c)).concat(fil||[]);
+ for(const c of cfg){const o=await send(c);if(/Unknown command/i.test(o.join(' ')))log('Не підтримується: '+c,'err')}
+ await send('M500');const now=new Set(cfgOf(await send('M503'))),bad=cfg.filter(c=>!now.has(c));
+ if(bad.length)throw new Error('не збіглись рядки:\n'+bad.join('\n')+'\nНе друкуйте, надішліть цей список.');
+ aGo(6);aMsg(`Усі налаштування (${cfg.length}) повернено, збережено і звірено.`,true)});
+$('#aHome').onclick=aRun(async()=>{const t=(await send('M105')).join(' '),m=t.match(/T:\s*(-?[\d.]+).*?B:\s*(-?[\d.]+)/);if(!m||[+m[1],+m[2]].some(v=>v<5||v>120))throw new Error('дивні температури: '+t);
+ const z=parseZ(await send('M851'));if(!z)throw new Error('Z-offset дорівнює 0. Поверніться до кроку 6.');
+ if(!confirm(`Сопло ${m[1]}°, стіл ${m[2]}°, Z-offset ${z}. Виконати G28?`))return;
+ await send('G28');aGo(7);aMsg('G28 завершено. CR-Touch мав торкнутись середини столу.',true)});
+const calRes=(t,ok)=>{const e=$('#calOut');e.textContent=t;e.className='res '+(ok?'ok':'er')};
+$('#aMap').onclick=async()=>{if(running||!writer)return;
+ if(!GEO.nm)return;const T=clamp(+$('#aT').value||0,0,100),W=clamp(+$('#aSoak').value||0,0,30);
+ busy();try{
+  const z=await readZoff('перед G29');if(!z&&!confirm('Z-offset дорівнює 0. Зазвичай він від −1 до −3 мм. Продовжити?'))throw new Error('спершу задайте Z-offset з меню принтера');
+  if(T){calRes('Нагріваю стіл до '+T+'°…',true);await send('M190 S'+T);
+   for(let k=W*60;k>0&&!abort;k--){if(k%5===0||k<5)calRes(`Прогріваю стіл: ще ${Math.floor(k/60)}:${String(k%60).padStart(2,'0')}`,true);await new Promise(r=>setTimeout(r,1000))}}
+  if(abort)throw new Error('зупинено');
+  calRes('Рушаю додому й міряю 49 точок…',true);await send('G28');const o=await send('G29');
+  if(!o.some(l=>/Bilinear Leveling Grid/.test(l)))throw new Error('вимірювання не завершилось');handleGrid(o,'G29');setGeo((await send('M8020')).join(' '));const s=await readState(),f=s.mesh.flatMap((r,j)=>r.map((v,i)=>v-s.corr[j][i])),d=Math.max(...f)-Math.min(...f);
+  if(A.step<8)aGo(8);calRes(`Готово, карту збережено. Перепад столу ${mm(d)} мм, принтер його врахує.`+(d>.8?' Це багато: перевірте, чи рівно стоїть принтер і чи не бовтається стіл.':'')+(T?' Нагрів вимкнено, але стіл ще теплий: можна одразу переходити до кроку 2.':''),true);if(T)await send('M140 S0')}
+ catch(e){calRes('Не вийшло: '+e.message,false);if(writer&&!dead&&T)try{await send('M140 S0')}catch(x){}}idle()};
+aShow();$('#aFil').value=A.bk&&A.bk.cfg.includes('M412 S1')?'1':'0';$('#noSer').hidden='serial' in navigator;
+if(GEO.nm===false&&mapS&&mapS.geo&&load('e3v3se_nm_v1',1)!==2)GEO={...mapS.geo};
+calNote();{const t=load('e3v3se_tab_v1',null);go(t||(A.step>=7||mapS?'cal':'flash'))}
+</script></body></html>
