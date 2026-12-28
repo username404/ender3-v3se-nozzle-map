@@ -4,7 +4,7 @@
 
 **Лише для плати C13** (повний напис: CR4NS200320C13). На платі C14 стоїть інший процесор (STM32F401), ця прошивка їй не підходить.
 
-[English summary](#english)
+**[Завантажити останній реліз](https://github.com/username404/ender3-v3se-nozzle-map/releases/latest)** · [English summary](#english)
 
 ![Карта поправок на сторінці](docs/images/4-map.png)
 
@@ -58,7 +58,7 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 
 ## Як почати
 
-1. Натисніть **Code → Download ZIP** і розпакуйте архів.
+1. Завантажте `ender3-v3se-nozzle-map.zip` з [останнього релізу](https://github.com/username404/ender3-v3se-nozzle-map/releases/latest) і розпакуйте.
 2. Відкрийте `index.html` у Chrome або Edge.
 3. Ідіть за кроками вкладки «Прошити», потім «Калібрувати».
 
@@ -150,6 +150,7 @@ python3 source/build.py
 
 Firmware and a browser page that make auto bed leveling on the Creality Ender-3 V3 SE match the nozzle, not just the CR-Touch. **C13 boards only (CR4NS200320C13), not C14.**
 
+- Download `ender3-v3se-nozzle-map.zip` from the [latest release](https://github.com/username404/ender3-v3se-nozzle-map/releases/latest).
 - Based on [navaismo v1.1.0](https://github.com/navaismo/Ender-3V3-SE). The display firmware stays stock.
 - 7×7 mesh in nozzle coordinates, 5 to 215 mm on both axes.
 - A separate probe-to-nozzle correction table survives every `G29`. Tune it with paper from the printer menu, with `M8021`, or from printed test circles on the page.
