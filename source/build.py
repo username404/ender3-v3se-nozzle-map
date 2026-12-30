@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-Build NM1b.bin from source. Linux x86-64, Python 3.8+, git. No PlatformIO.
+Build NM1g.bin from source. Linux x86-64, Python 3.8+, git. No PlatformIO.
 
     python3 build.py [work_dir]
 
 Downloads (once) the compiler, the libraries and navaismo/Ender-3V3-SE v1.1.0, applies
 nozzle-map.patch, compiles with the flags of the env STM32F103RET6_creality and compares
-the result with ../firmware/NM1b.bin. The build is reproducible, the hashes must be equal.
+the result with ../firmware/NM1g.bin. The build is reproducible, the hashes must be equal.
 """
 import concurrent.futures as cf, glob, hashlib, os, subprocess, sys, tarfile, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'work'))
-EPOCH = '1798462800'  # 2026-12-28 13:00:00 UTC, the date printed by M115
+EPOCH = '1798635600'  # 2026-12-30 13:00:00 UTC, the date printed by M115
 GCC_URL = ('https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/'
            'v7.3.1-1.2/xpack-arm-none-eabi-gcc-7.3.1-1.2-linux-x64.tgz')
 REPOS = {
@@ -95,6 +95,6 @@ subprocess.run([G + 'g++', *CPU, '-ffreestanding', '--specs=nano.specs', '--spec
                 '-Wl,--start-group', '-lgcc', '-lm', '-lc', '-lstdc++', '-Wl,--end-group'], check=True, env=ENV)
 subprocess.run([G + 'objcopy', '-O', 'binary', elf, binary], check=True)
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
-ref = os.path.join(HERE, '..', 'firmware', 'NM1b.bin')
+ref = os.path.join(HERE, '..', 'firmware', 'NM1g.bin')
 print(binary, os.path.getsize(binary), 'bytes\nsha256', sha(binary))
-if os.path.exists(ref): print('identical to firmware/NM1b.bin' if sha(ref) == sha(binary) else 'DIFFERS from firmware/NM1b.bin ' + sha(ref))
+if os.path.exists(ref): print('identical to firmware/NM1g.bin' if sha(ref) == sha(binary) else 'DIFFERS from firmware/NM1g.bin ' + sha(ref))

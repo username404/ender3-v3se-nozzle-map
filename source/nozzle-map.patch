@@ -46,7 +46,7 @@ index c76b634..cb9d491 100755
    //#define PROBE_Y_FIRST
  
 diff --git a/Marlin/Configuration_adv.h b/Marlin/Configuration_adv.h
-index 1418da8..32ef255 100755
+index 1418da8..d08ec64 100755
 --- a/Marlin/Configuration_adv.h
 +++ b/Marlin/Configuration_adv.h
 @@ -1362,7 +1362,7 @@
@@ -58,11 +58,43 @@ index 1418da8..32ef255 100755
    #if ENABLED(POWER_LOSS_RECOVERY)
      #define PLR_ENABLED_DEFAULT    true // Power Loss Recovery enabled by default. (Set with 'M413 Sn' & M500)
      //#define BACKUP_POWER_SUPPLY       // Backup power / UPS to move the steppers on power loss
+@@ -3776,9 +3776,9 @@
+  *
+  * Implement M486 to allow Marlin to skip objects
+  */
+-//#define CANCEL_OBJECTS
++#define CANCEL_OBJECTS
+ #if ENABLED(CANCEL_OBJECTS)
+-  #define CANCEL_OBJECTS_REPORTING // Emit the current object as a status message
++  //#define CANCEL_OBJECTS_REPORTING // Emit the current object as a status message
+ #endif
+ 
+ /**
 diff --git a/Marlin/src/MarlinCore.cpp b/Marlin/src/MarlinCore.cpp
-index 7a6de67..97fa616 100755
+index 7a6de67..5405bb3 100755
 --- a/Marlin/src/MarlinCore.cpp
 +++ b/Marlin/src/MarlinCore.cpp
-@@ -386,7 +386,7 @@ void startOrResumeJob() {
+@@ -358,7 +358,10 @@ bool printingIsPaused() {
+ void startOrResumeJob() {
+   if (!printingIsPaused()) {
+     TERN_(GCODE_REPEAT_MARKERS, repeat.reset());
+-    TERN_(CANCEL_OBJECTS, cancelable.reset());
++    #if ENABLED(CANCEL_OBJECTS)
++      // M109 and M190 come here as well, after the list of the objects
++      if (!print_job_timer.isRunning()) cancelable.clear_canceled();
++    #endif
+     TERN_(LCD_SHOW_E_TOTAL, e_move_accumulator = 0);
+     #if BOTH(LCD_SET_PROGRESS_MANUALLY, USE_M73_REMAINING_TIME)
+       ui.reset_remaining_time();
+@@ -376,6 +379,7 @@ void startOrResumeJob() {
+     card.abortFilePrintNow(TERN_(SD_RESORT, true));
+ 
+     queue.clear();
++    TERN_(CANCEL_OBJECTS, cancelable.reset());
+     // quickstop_stepper();
+   
+     print_job_timer.abort();
+@@ -386,7 +390,7 @@ void startOrResumeJob() {
  
      wait_for_heatup = false;
  
@@ -463,6 +495,330 @@ index 0000000..6d50b94
 +extern NozzleMap nozzle_map;
 +
 +#endif // NOZZLE_MAP
+diff --git a/Marlin/src/feature/cancel_object.cpp b/Marlin/src/feature/cancel_object.cpp
+index ee57168..e5c7f67 100755
+--- a/Marlin/src/feature/cancel_object.cpp
++++ b/Marlin/src/feature/cancel_object.cpp
+@@ -19,63 +19,202 @@
+  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  *
+  */
++
+ #include "../inc/MarlinConfig.h"
+ 
+ #if ENABLED(CANCEL_OBJECTS)
+ 
+ #include "cancel_object.h"
+ #include "../gcode/gcode.h"
+-#include "../lcd/marlinui.h"
++#include "../module/motion.h"
++#include "../module/planner.h"
++#include "../module/printcounter.h"
++#include "../MarlinCore.h"    // for idle
++
++#if ENABLED(ADVANCED_PAUSE_FEATURE)
++  #include "pause.h"          // for did_pause_print
++#endif
++
++#define CANCEL_LIFT       1.0f  // (mm) Nozzle lift while an object is skipped
++#define CANCEL_RETRACT_FR 30    // (mm/s)
++#define CANCEL_Z_FR       10    // (mm/s) Limited by M203 Z
+ 
+ CancelObject cancelable;
+ 
+-int8_t CancelObject::object_count, // = 0
+-       CancelObject::active_object = -1;
+-uint32_t CancelObject::canceled; // = 0x0000
+-bool CancelObject::skipping; // = false
++bool CancelObject::skipping, CancelObject::from_file, CancelObject::aside, CancelObject::lifted;
++int16_t CancelObject::object_count;
++int8_t CancelObject::active_object = -1;
++volatile int8_t CancelObject::printing_object = -1;
++uint8_t CancelObject::canceled[];
++char CancelObject::names[][CANCEL_OBJECT_CHARS + 1];
++xyz_pos_t CancelObject::file_pos;
++float CancelObject::top_z, CancelObject::file_retract, CancelObject::retract, CancelObject::usual_retract;
++feedRate_t CancelObject::travel_fr = 100;
++
++// A new print: forget everything
++void CancelObject::reset() {
++  clear_canceled();
++  ZERO(names);
++  object_count = 0;
++  active_object = printing_object = -1;
++  aside = lifted = false;
++  file_retract = retract = usual_retract = 0;
++}
++
++void CancelObject::clear_canceled() {
++  ZERO(canceled);
++  skipping = false;
++}
++
++void CancelObject::set_active_object(const int16_t obj) {
++  active_object = WITHIN(obj, 0, CANCEL_OBJECTS_MAX - 1) ? obj : -1;
++  if (active_object >= 0) NOLESS(object_count, obj + 1);
++  skipping = is_canceled(active_object);
++}
++
++/**
++ * Name of the active object, "Cup_Clip.stl_id_2_copy_0" from OrcaSlicer or
++ * "Cup Clip.stl id:2 copy 0" from PrusaSlicer. The screen needs just "Cup_Clip".
++ */
++void CancelObject::set_name(const char *name) {
++  // From a host the list of the objects comes before the print is started
++  if (active_object == 0 && !print_job_timer.isRunning()) { reset(); set_active_object(0); }
++  if (!WITHIN(active_object, 0, CANCEL_OBJECT_NAMES - 1)) return;
++  char * const out = names[active_object];
++  const char *end = strstr(name, "_id_");
++  if (!end) end = strstr(name, " id:");
++  if (!end) end = name + strlen(name);
++  for (const char *p = end; p > name && end - p < 6;) if (*--p == '.') { end = p; break; }  // .stl, .3mf, .step
++  uint8_t n = 0;
++  for (const char *p = name; p < end && n < CANCEL_OBJECT_CHARS; p++) {
++    if (!WITHIN(*p, ' ', '~')) { n = 0; break; }  // The font has only ASCII, the number of the object is enough
++    out[n++] = *p;
++  }
++  out[n] = '\0';
++}
++
++void CancelObject::cancel_object(const int16_t obj) {
++  if (!WITHIN(obj, 0, CANCEL_OBJECTS_MAX - 1)) return;
++  SBI(canceled[obj >> 3], obj & 7);
++  if (obj == active_object) skipping = true;
++  report();
++}
++
++void CancelObject::uncancel_object(const int16_t obj) {
++  if (!WITHIN(obj, 0, CANCEL_OBJECTS_MAX - 1)) return;
++  CBI(canceled[obj >> 3], obj & 7);
++  if (obj == active_object) skipping = false;
++  report();
++}
++
++int16_t CancelObject::remaining() {
++  int16_t n = 0;
++  LOOP_L_N(i, object_count) if (!is_canceled(i)) n++;
++  return n;
++}
++
++void CancelObject::report() {
++  SERIAL_ECHO_START();
++  SERIAL_ECHOPAIR("Objects: ", object_count, " Active: ", int(active_object), " Printing: ", int(printing_object), " Canceled:");
++  LOOP_L_N(i, CANCEL_OBJECTS_MAX) if (is_canceled(i)) { SERIAL_CHAR(' '); SERIAL_ECHO(int(i)); }
++  SERIAL_EOL();
++}
+ 
+-void CancelObject::set_active_object(const int8_t obj) {
+-  active_object = obj;
+-  if (WITHIN(obj, 0, 31)) {
+-    if (obj >= object_count) object_count = obj + 1;
+-    skipping = TEST(canceled, obj);
++/**
++ * Wait until the planner can take a lift or a return as a whole, it must not be split by a pause:
++ * the screen pauses the print right inside idle(), and M24 returns the nozzle to where it was then.
++ * Return false if the print is paused.
++ */
++bool CancelObject::room_for_moves() {
++  if (planner.moves_free() < 5) {
++    char * const cmd = parser.command_ptr;
++    while (planner.moves_free() < 5) idle();
++    parser.parse(cmd);  // idle() may have run a command of the screen
+   }
+-  else
+-    skipping = false;
+-
+-  #if BOTH(HAS_STATUS_MESSAGE, CANCEL_OBJECTS_REPORTING)
+-    if (active_object >= 0)
+-      ui.status_printf_P(0, PSTR(S_FMT " %i"), GET_TEXT(MSG_PRINTING_OBJECT), int(active_object));
+-    else
+-      ui.reset_status();
+-  #endif
++  return TERN1(ADVANCED_PAUSE_FEATURE, !did_pause_print);
++}
++
++// Move E without the file noticing it
++void CancelObject::move_e(const float de) {
++  const float e = current_position.e;
++  current_position.e += de;
++  line_to_current_position(CANCEL_RETRACT_FR);
++  current_position.e = e;
++  planner.set_e_position_quietly(e);
+ }
+ 
+-void CancelObject::cancel_object(const int8_t obj) {
+-  if (WITHIN(obj, 0, 31)) {
+-    SBI(canceled, obj);
+-    if (obj == active_object) skipping = true;
++// Don't cook the neighbor while the file is being read
++void CancelObject::lift() {
++  if (!room_for_moves()) return;
++  lifted = true;
++  if (usual_retract < retract - 0.01f) {
++    move_e(usual_retract - retract);
++    retract = usual_retract;
+   }
++  current_position.z = _MIN(current_position.z + CANCEL_LIFT, float(Z_MAX_POS));
++  line_to_current_position(CANCEL_Z_FR);
+ }
+ 
+-void CancelObject::uncancel_object(const int8_t obj) {
+-  if (WITHIN(obj, 0, 31)) {
+-    CBI(canceled, obj);
+-    if (obj == active_object) skipping = false;
++// Go to the place where the file is
++bool CancelObject::rejoin() {
++  if (!room_for_moves()) return false;
++  if (file_retract < retract - 0.01f) move_e(file_retract - retract);
++  NOLESS(top_z, current_position.z);
++  NOMORE(top_z, float(Z_MAX_POS));
++  if (current_position.z < top_z) {
++    current_position.z = top_z;
++    line_to_current_position(CANCEL_Z_FR);
+   }
++  current_position.x = file_pos.x;
++  current_position.y = file_pos.y;
++  line_to_current_position(MMS_SCALED(travel_fr));
++  current_position.z = file_pos.z;
++  line_to_current_position(CANCEL_Z_FR);
++  if (file_retract > retract + 0.01f) move_e(file_retract - retract);
++  retract = file_retract;
++  aside = lifted = false;
++  return true;
+ }
+ 
+-void CancelObject::report() {
+-  if (active_object >= 0)
+-    SERIAL_ECHO_MSG("Active Object: ", active_object);
+-
+-  if (canceled) {
+-    SERIAL_ECHO_START();
+-    SERIAL_ECHOPGM("Canceled:");
+-    for (int i = 0; i < object_count; i++)
+-      if (TEST(canceled, i)) { SERIAL_CHAR(' '); SERIAL_ECHO(i); }
+-    SERIAL_EOL();
++// Other commands that depend on the position
++void CancelObject::back_to_file() {
++  if (!aside) return;
++  if (!from_file || !rejoin()) aside = lifted = false;
++}
++
++/**
++ * A move of the file while the nozzle is aside, or has to be there.
++ * Return true if the move was only written down. Otherwise the nozzle is back at file_pos
++ * and the move has to be made. A travel inside of the next object is written down as well:
++ * there will be one direct travel when the extruder is needed.
++ */
++bool CancelObject::follow(const xyze_pos_t &dest, const float de, const bool moves_xy) {
++  if (!aside) {
++    aside = true; lifted = false;
++    top_z = current_position.z;
++    file_retract = retract;
+   }
++  if (skipping) {
++    if (!lifted) lift();
++  }
++  else if ((active_object < 0 || de > 0) && rejoin())
++    return false;
++
++  file_pos = dest;
++  apply_motion_limits(file_pos);  // The same limits as for a usual move, the nozzle will go there
++  NOLESS(top_z, file_pos.z);
++  file_retract = _MIN(0.0f, file_retract + de);
++  if (moves_xy && !de) travel_fr = feedrate_mm_s;
++  current_position.e = dest.e;
++  planner.set_e_position_quietly(dest.e);
++  return true;
++}
++
++// A usual move of the file
++void CancelObject::track(const float de, const bool moves_xy) {
++  retract = _MIN(0.0f, retract + de);
++  if (retract < usual_retract) usual_retract = _MAX(retract, -2.0f);
++  if (moves_xy && !de) travel_fr = feedrate_mm_s;
+ }
+ 
+ #endif // CANCEL_OBJECTS
+diff --git a/Marlin/src/feature/cancel_object.h b/Marlin/src/feature/cancel_object.h
+index 1d2d77f..7da6d12 100755
+--- a/Marlin/src/feature/cancel_object.h
++++ b/Marlin/src/feature/cancel_object.h
+@@ -21,21 +21,64 @@
+  */
+ #pragma once
+ 
+-#include <stdint.h>
++/**
++ * cancel_object.h - Skip single objects of a running print (M486)
++ *
++ * The slicer (OrcaSlicer: "Exclude objects") wraps every object in M486 S<id> ... M486 S-1.
++ * The travel to an object, the Z of a new layer and the un-retract are often written inside the
++ * label of the object that comes next, so the moves of a canceled object can't be simply dropped.
++ * They are followed on paper instead: file_pos is the place where the file believes the nozzle is.
++ * The real nozzle waits aside, lifted and retracted, and goes to file_pos before the next real move.
++ */
++
++#include "../inc/MarlinConfigPre.h"
++#include "../module/motion.h"
++
++#define CANCEL_OBJECTS_MAX  128   // Objects that can be canceled, others are always printed
++#define CANCEL_OBJECT_NAMES  32   // Names kept for the screen
++#define CANCEL_OBJECT_CHARS  27   // Characters of a name
+ 
+ class CancelObject {
+ public:
+-  static bool skipping;
+-  static int8_t object_count, active_object;
+-  static uint32_t canceled;
+-  static void set_active_object(const int8_t obj);
+-  static void cancel_object(const int8_t obj);
+-  static void uncancel_object(const int8_t obj);
++  static bool skipping;                   // The file is inside a canceled object
++  static bool from_file;                  // The current command came through the queue, not from the screen or a macro
++  static int16_t object_count;
++  static int8_t active_object;            // The object the file is at, up to a dozen moves ahead of the nozzle
++  static volatile int8_t printing_object; // The object that the nozzle really extruded last
++
++  static void reset();
++  static void clear_canceled();
++  static void set_active_object(const int16_t obj);
++  static void set_name(const char *name);
++  static const char* get_name(const int16_t obj) { return WITHIN(obj, 0, CANCEL_OBJECT_NAMES - 1) ? names[obj] : ""; }
++  static void cancel_object(const int16_t obj);
++  static void uncancel_object(const int16_t obj);
++  static bool is_canceled(const int16_t obj) { return WITHIN(obj, 0, CANCEL_OBJECTS_MAX - 1) && TEST(canceled[obj >> 3], obj & 7); }
++  static int16_t remaining();
+   static void report();
+-  static inline bool is_canceled(const int8_t obj) { return TEST(canceled, obj); }
+-  static inline void clear_active_object() { set_active_object(-1); }
+-  static inline void cancel_active_object() { cancel_object(active_object); }
+-  static inline void reset() { canceled = 0x0000; object_count = 0; clear_active_object(); }
++  static void clear_active_object() { set_active_object(-1); }
++
++  // Moves of the file
++  static bool on_paper() { return from_file && (skipping || aside); }
++  static const xyz_pos_t& position() { return from_file && aside ? file_pos : *(const xyz_pos_t*)&current_position; }
++  static bool follow(const xyze_pos_t &dest, const float de, const bool moves_xy);
++  static void track(const float de, const bool moves_xy);
++  static void back_to_file();
++
++private:
++  static uint8_t canceled[CANCEL_OBJECTS_MAX / 8];
++  static char names[CANCEL_OBJECT_NAMES][CANCEL_OBJECT_CHARS + 1];
++  static bool aside, lifted;              // The nozzle is not at file_pos, it is lifted
++  static xyz_pos_t file_pos;
++  static float top_z,                     // The highest Z of the file since the nozzle stepped aside
++               file_retract, retract,     // Retracted filament (mm, <= 0), by the file and in reality
++               usual_retract;             // The longest retraction of this file
++  static feedRate_t travel_fr;
++
++  static void move_e(const float de);
++  static bool room_for_moves();
++  static void lift();
++  static bool rejoin();
+ };
+ 
+ extern CancelObject cancelable;
 diff --git a/Marlin/src/gcode/bedlevel/abl/G29.cpp b/Marlin/src/gcode/bedlevel/abl/G29.cpp
 index 0d05cb6..726d87a 100755
 --- a/Marlin/src/gcode/bedlevel/abl/G29.cpp
@@ -727,11 +1083,128 @@ index 0000000..c556fe2
 +}
 +
 +#endif // NOZZLE_MAP
+diff --git a/Marlin/src/gcode/calibrate/G28.cpp b/Marlin/src/gcode/calibrate/G28.cpp
+index a01a25d..244e9a7 100755
+--- a/Marlin/src/gcode/calibrate/G28.cpp
++++ b/Marlin/src/gcode/calibrate/G28.cpp
+@@ -54,6 +54,10 @@
+   #include "../../lcd/extui/ui_api.h"
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../../feature/cancel_object.h"
++#endif
++
+ #if HAS_L64XX                         // set L6470 absolute position registers to counts
+   #include "../../libs/L64XX/L64XX_Marlin.h"
+ #endif
+@@ -210,6 +214,11 @@ void GcodeSuite::G28()
+   DEBUG_SECTION(log_G28, "G28", DEBUGGING(LEVELING));
+   if (DEBUGGING(LEVELING)) log_machine_info();
+ 
++  #if ENABLED(CANCEL_OBJECTS)
++    cancelable.back_to_file();
++    if (cancelable.from_file) cancelable.clear_active_object(); // There is no homing inside of an object
++  #endif
++
+   TERN_(LASER_MOVE_G28_OFF, cutter.set_inline_enabled(false));  // turn off laser
+ 
+   TERN_(FULL_REPORT_TO_HOST_FEATURE, set_and_report_grblstate(M_HOMING));
+diff --git a/Marlin/src/gcode/feature/cancel/M486.cpp b/Marlin/src/gcode/feature/cancel/M486.cpp
+index 1f14ae0..27f7a17 100755
+--- a/Marlin/src/gcode/feature/cancel/M486.cpp
++++ b/Marlin/src/gcode/feature/cancel/M486.cpp
+@@ -32,26 +32,36 @@
+  *
+  *   T[count] : Reset objects and/or set the count
+  *   S<index> : Start an object with the given index
++ *   A<name>  : Name of the object, the rest of the line
+  *   P<index> : Cancel the object with the given index
+  *   U<index> : Un-cancel object with the given index
+  *   C        : Cancel the current object (the last index given by S<index>)
+  *   S-1      : Start a non-object like a brim or purge tower that should always print
++ *
++ * The usual parser would take the letters of a name like "Cup_Clip.stl_id_2" for parameters.
+  */
+ void GcodeSuite::M486() {
+-
+-  if (parser.seen('T')) {
+-    cancelable.reset();
+-    cancelable.object_count = parser.intval('T', 1);
++  const char *p = parser.command_ptr + 1;           // Skip the M
++  while (NUMERIC(*p)) p++;
++  bool any = false;
++  while (*p) {
++    const char c = *p++;
++    if (c == ' ') continue;
++    any = true;
++    if (c == 'A') { cancelable.set_name(p); break; }
++    char *end;
++    const long v = constrain(strtol(p, &end, 10), -1L, 9999L);
++    const bool num = end != p;
++    p = end;
++    switch (c) {
++      case 'T': cancelable.reset(); cancelable.object_count = _MAX(v, 0L); break;
++      case 'S': if (num) cancelable.set_active_object(v); break;
++      case 'P': if (num) cancelable.cancel_object(v); break;
++      case 'U': if (num) cancelable.uncancel_object(v); break;
++      case 'C': cancelable.cancel_object(cancelable.active_object); break;
++    }
+   }
+-
+-  if (parser.seen('S'))
+-    cancelable.set_active_object(parser.value_int());
+-
+-  if (parser.seen('C')) cancelable.cancel_active_object();
+-
+-  if (parser.seen('P')) cancelable.cancel_object(parser.value_int());
+-
+-  if (parser.seen('U')) cancelable.uncancel_object(parser.value_int());
++  if (!any) cancelable.report();
+ }
+ 
+ #endif // CANCEL_OBJECTS
 diff --git a/Marlin/src/gcode/gcode.cpp b/Marlin/src/gcode/gcode.cpp
-index 87aca31..7595ef3 100755
+index 87aca31..a483218 100755
 --- a/Marlin/src/gcode/gcode.cpp
 +++ b/Marlin/src/gcode/gcode.cpp
-@@ -186,6 +186,9 @@ void GcodeSuite::get_destination_from_command()
+@@ -148,14 +148,16 @@ int8_t GcodeSuite::get_target_e_stepper_from_command()
+  *  - Set to current for missing axis codes
+  *  - Set the feedrate, if included
+  */
+-void GcodeSuite::get_destination_from_command()
++bool GcodeSuite::get_destination_from_command()
+ {
+   xyze_bool_t seen{false};
+ 
+ #if ENABLED(CANCEL_OBJECTS)
+-  const bool &skip_move = cancelable.skipping;
++  const bool on_paper = cancelable.on_paper();              // The nozzle is not where the file thinks
++  const xyz_pos_t from = cancelable.position();
+ #else
+-  constexpr bool skip_move = false;
++  constexpr bool on_paper = false;
++  const xyze_pos_t &from = current_position;
+ #endif
+ 
+   // Get new XYZ position, whether absolute or relative
+@@ -164,13 +166,10 @@ void GcodeSuite::get_destination_from_command()
+     if ((seen[i] = parser.seenval(AXIS_CHAR(i))))
+     {
+       const float v = parser.value_axis_units((AxisEnum)i);
+-      if (skip_move)
+-        destination[i] = current_position[i];
+-      else
+-        destination[i] = axis_is_relative(AxisEnum(i)) ? current_position[i] + v : LOGICAL_TO_NATIVE(v, i);
++      destination[i] = axis_is_relative(AxisEnum(i)) ? from[i] + v : LOGICAL_TO_NATIVE(v, i);
+     }
+     else
+-      destination[i] = current_position[i];
++      destination[i] = from[i];
+   }
+ 
+   // Get new E position, whether absolute or relative
+@@ -186,16 +185,38 @@ void GcodeSuite::get_destination_from_command()
    // Only update power loss recovery on moves with E
    if (recovery.enabled && IS_SD_PRINTING() && seen.e && (seen.x || seen.y))
      recovery.save();
@@ -741,7 +1214,46 @@ index 87aca31..7595ef3 100755
  #endif
  
    if (parser.linearval('F') > 0)
-@@ -1597,6 +1600,18 @@ void GcodeSuite::process_parsed_command(const bool no_ok /*=false*/)
+     feedrate_mm_s = parser.value_feedrate();
+ 
+ #if ENABLED(PRINTCOUNTER)
+-  if (!DEBUGGING(DRYRUN) && !skip_move)
++  if (!DEBUGGING(DRYRUN) && !(on_paper && TERN0(CANCEL_OBJECTS, cancelable.skipping)))
+     print_job_timer.incFilamentUsed(destination.e - current_position.e);
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  if (cancelable.from_file && (seen.x || seen.y || seen.z || seen.e))
++  {
++    const float de = destination.e - current_position.e;
++    if (on_paper)
++    {
++      const xyze_pos_t dest = destination;                  // A pause may happen inside, it changes these
++      const feedRate_t fr = feedrate_mm_s;
++      const bool done = cancelable.follow(dest, de, seen.x || seen.y);
++      destination = dest;
++      feedrate_mm_s = fr;
++      if (done) return false;
++    }
++    cancelable.track(de, seen.x || seen.y);
++  }
++  else if (on_paper)
++    return false;                                           // Just a feedrate
++#endif
++
+ // Get ABCDHI mixing factors
+ #if BOTH(MIXING_EXTRUDER, DIRECT_MIXING_IN_G1)
+   M165();
+@@ -211,6 +232,8 @@ void GcodeSuite::get_destination_from_command()
+   else if (ENABLED(LASER_MOVE_G0_OFF) && parser.codenum == 0) // G0
+     cutter.set_inline_enabled(false);
+ #endif
++
++  return true;
+ }
+ 
+ /**
+@@ -1597,6 +1620,18 @@ void GcodeSuite::process_parsed_command(const bool no_ok /*=false*/)
        break; // M7219: Set LEDs, columns, and rows
  #endif
  
@@ -760,8 +1272,34 @@ index 87aca31..7595ef3 100755
  #if ANY(USE_AUTOZ_TOOL, USE_AUTOZ_TOOL_2)
      case 8015:
        M8015();
+@@ -1668,7 +1703,9 @@ void GcodeSuite::process_next_command()
+ 
+   // Parse the next command in the queue
+   parser.parse(command.buffer);
++  TERN_(CANCEL_OBJECTS, cancelable.from_file = true);
+   process_parsed_command();
++  TERN_(CANCEL_OBJECTS, cancelable.from_file = false);
+ }
+ 
+ /**
+@@ -1678,6 +1715,7 @@ void GcodeSuite::process_next_command()
+ 
+ void GcodeSuite::process_subcommands_now_P(PGM_P pgcode)
+ {
++  TERN_(CANCEL_OBJECTS, REMEMBER(ff, cancelable.from_file, false));
+   char *const saved_cmd = parser.command_ptr; // Save the parser state
+   for (;;)
+   {
+@@ -1697,6 +1735,7 @@ void GcodeSuite::process_subcommands_now_P(PGM_P pgcode)
+ 
+ void GcodeSuite::process_subcommands_now(char *gcode)
+ {
++  TERN_(CANCEL_OBJECTS, REMEMBER(ff, cancelable.from_file, false));
+   char *const saved_cmd = parser.command_ptr; // Save the parser state
+   for (;;)
+   {
 diff --git a/Marlin/src/gcode/gcode.h b/Marlin/src/gcode/gcode.h
-index 1e183c2..fef058c 100755
+index 1e183c2..e1b9f76 100755
 --- a/Marlin/src/gcode/gcode.h
 +++ b/Marlin/src/gcode/gcode.h
 @@ -301,6 +301,9 @@
@@ -774,6 +1312,15 @@ index 1e183c2..fef058c 100755
   * D... - Custom Development G-code. Add hooks to 'gcode_D.cpp' for developers to test features. (Requires MARLIN_DEV_MODE)
   *
   * "T" Codes
+@@ -382,7 +385,7 @@ public:
+ 
+   static int8_t get_target_extruder_from_command();
+   static int8_t get_target_e_stepper_from_command();
+-  static void get_destination_from_command();
++  static bool get_destination_from_command(); // Return false if there is nothing to move
+ 
+   static void process_parsed_command(const bool no_ok=false);
+   static void process_next_command();
 @@ -1162,6 +1165,12 @@ private:
      static void M8015();
    #endif
@@ -787,6 +1334,63 @@ index 1e183c2..fef058c 100755
    static void T(const int8_t tool_index);
  
  };
+diff --git a/Marlin/src/gcode/geometry/G92.cpp b/Marlin/src/gcode/geometry/G92.cpp
+index a9970b1..e4c5250 100755
+--- a/Marlin/src/gcode/geometry/G92.cpp
++++ b/Marlin/src/gcode/geometry/G92.cpp
+@@ -28,6 +28,10 @@
+   #include "../../feature/encoder_i2c.h"
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../../feature/cancel_object.h"
++#endif
++
+ /**
+  * G92: Set the Current Position to the given X Y Z E values.
+  *
+@@ -50,6 +54,10 @@ void GcodeSuite::G92() {
+ 
+   bool sync_E = false, sync_XYZE = false;
+ 
++  #if ENABLED(CANCEL_OBJECTS)
++    if (cancelable.from_file && parser.seen("XYZ")) cancelable.back_to_file();
++  #endif
++
+   #if USE_GCODE_SUBCODES
+     const uint8_t subcode_G92 = parser.subcode;
+   #else
+diff --git a/Marlin/src/gcode/motion/G0_G1.cpp b/Marlin/src/gcode/motion/G0_G1.cpp
+index 73c5b11..3a02219 100755
+--- a/Marlin/src/gcode/motion/G0_G1.cpp
++++ b/Marlin/src/gcode/motion/G0_G1.cpp
+@@ -66,7 +66,7 @@ void GcodeSuite::G0_G1(TERN_(HAS_FAST_MOVES, const bool fast_move/*=false*/)) {
+       #endif
+     #endif
+ 
+-    get_destination_from_command();                 // Get X Y Z E F (and set cutter power)
++    if (!get_destination_from_command()) return;    // Get X Y Z E F (and set cutter power)
+ 
+     #ifdef G0_FEEDRATE
+       if (fast_move) {
+diff --git a/Marlin/src/gcode/motion/G2_G3.cpp b/Marlin/src/gcode/motion/G2_G3.cpp
+index bafc79b..6115ed3 100755
+--- a/Marlin/src/gcode/motion/G2_G3.cpp
++++ b/Marlin/src/gcode/motion/G2_G3.cpp
+@@ -309,10 +309,12 @@ void GcodeSuite::G2_G3(const bool clockwise) {
+       relative_mode = true;
+     #endif
+ 
+-    get_destination_from_command();   // Get X Y Z E F (and set cutter power)
++    const bool do_move = get_destination_from_command();  // Get X Y Z E F (and set cutter power)
+ 
+     TERN_(SF_ARC_FIX, relative_mode = relative_mode_backup);
+ 
++    if (!do_move) return;
++
+     ab_float_t arc_offset = { 0, 0 };
+     if (parser.seenval('R')) {
+       const float r = parser.value_linear_units();
 diff --git a/Marlin/src/gcode/parser.cpp b/Marlin/src/gcode/parser.cpp
 index c26e77a..0150cdc 100755
 --- a/Marlin/src/gcode/parser.cpp
@@ -799,24 +1403,89 @@ index c26e77a..0150cdc 100755
      case 23: case 28: case 30: case 117 ... 118: case 928:
        string_arg = unescape_string(p);
        return;
+diff --git a/Marlin/src/gcode/queue.cpp b/Marlin/src/gcode/queue.cpp
+index 0f5955f..53fda60 100755
+--- a/Marlin/src/gcode/queue.cpp
++++ b/Marlin/src/gcode/queue.cpp
+@@ -41,6 +41,10 @@ GCodeQueue queue;
+   #include "../feature/leds/printer_event_leds.h"
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../feature/cancel_object.h"
++#endif
++
+ #if HAS_ETHERNET
+   #include "../feature/ethernet.h"
+ #endif
+@@ -145,6 +149,7 @@ bool GCodeQueue::process_injected_command_P() {
+ 
+   // Execute command if non-blank
+   if (i) {
++    TERN_(CANCEL_OBJECTS, REMEMBER(ff, cancelable.from_file, false));
+     parser.parse(cmd);
+     gcode.process_parsed_command();
+   }
+@@ -165,6 +170,7 @@ bool GCodeQueue::process_injected_command() {
+   // Execute a non-blank command
+   if (i) {
+     injected_commands[i] = '\0';
++    TERN_(CANCEL_OBJECTS, REMEMBER(ff, cancelable.from_file, false));
+     parser.parse(injected_commands);
+     gcode.process_parsed_command();
+   }
 diff --git a/Marlin/src/gcode/sd/M1001.cpp b/Marlin/src/gcode/sd/M1001.cpp
-index 71e9e83..7d11b9a 100755
+index 71e9e83..6420e31 100755
 --- a/Marlin/src/gcode/sd/M1001.cpp
 +++ b/Marlin/src/gcode/sd/M1001.cpp
-@@ -67,7 +67,7 @@ void GcodeSuite::M1001() {
+@@ -41,6 +41,10 @@
+   #include "../../feature/powerloss.h"
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../../feature/cancel_object.h"
++#endif
++
+ #if HAS_LEDS_OFF_FLAG
+   #include "../../MarlinCore.h" // for wait_for_user_response()
+   #include "../../feature/leds/printer_event_leds.h"
+@@ -67,7 +71,8 @@ void GcodeSuite::M1001() {
    // SD Printing is finished when the queue reaches M1001
    card.flag.sdprinting = card.flag.sdprintdone = false;
    // rock_20210819
 -  recovery.info.sd_printing_flag = false;
 +  sd_printing_flag = false;
++  TERN_(CANCEL_OBJECTS, cancelable.reset());
    // If there's another auto#.g file to run...
    if (TERN(NO_SD_AUTOSTART, false, card.autofile_check())) return;
  
 diff --git a/Marlin/src/gcode/sd/M24_M25.cpp b/Marlin/src/gcode/sd/M24_M25.cpp
-index 1d1008e..e4ac3c2 100755
+index 1d1008e..621ebc3 100755
 --- a/Marlin/src/gcode/sd/M24_M25.cpp
 +++ b/Marlin/src/gcode/sd/M24_M25.cpp
-@@ -85,7 +85,7 @@ void GcodeSuite::M24()
+@@ -45,6 +45,10 @@
+   #include "../../lcd/extui/dgus/DGUSDisplayDef.h"
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../../feature/cancel_object.h"
++#endif
++
+ #include "../../MarlinCore.h" // for startOrResumeJob
+ 
+ /**
+@@ -70,6 +74,10 @@ void GcodeSuite::M24()
+   #endif
+ 
+   if (card.isFileOpen()) {
++    if (card.getIndex() == 0) {                  // A new print
++      TERN_(CANCEL_OBJECTS, cancelable.reset());
++      planner.set_flow(0, 100);                  // The flow of the last print was set for that one
++    }
+     card.startOrResumeFilePrinting();            // SD card will now be read for commands
+     startOrResumeJob();               // Start (or resume) the print job timer
+     TERN_(POWER_LOSS_RECOVERY, recovery.prepare());
+@@ -85,7 +93,7 @@ void GcodeSuite::M24()
    ui.reset_status();
    //rock_20211021 In the case of non-SD card printing, enter the M24 and enter the printing page
    #if ENABLED(DWIN_CREALITY_LCD)
@@ -895,7 +1564,7 @@ index 16228b3..9083f9d 100755
              print_job_timer.stop();
              //rock_20210831 Solve the problem of remaining time not being clear.
 diff --git a/Marlin/src/inc/Version.h b/Marlin/src/inc/Version.h
-index c6c1f4d..275362f 100755
+index c6c1f4d..e6c64ec 100755
 --- a/Marlin/src/inc/Version.h
 +++ b/Marlin/src/inc/Version.h
 @@ -26,7 +26,7 @@
@@ -903,26 +1572,38 @@ index c6c1f4d..275362f 100755
  #ifndef SHORT_BUILD_VERSION
    #if ENABLED(HIGH_SPEED_1)
 -    #define SHORT_BUILD_VERSION "V1.1.0_SD"
-+    #define SHORT_BUILD_VERSION "V1.1.0_NM1b"
++    #define SHORT_BUILD_VERSION "V1.1.0_NM1g"
    #else
      #define SHORT_BUILD_VERSION "Ender-3V3 SE_Ten_P1T14T" // GD32F303RET6 + Multilanguage 1.Chinese 2.English 3.German 4.Russian 5.French 6.Turkish 7.Spanish 8.Italian 9.Portuguese
    #endif  
 diff --git a/Marlin/src/lcd/dwin/e3v2/dwin.cpp b/Marlin/src/lcd/dwin/e3v2/dwin.cpp
-index 6eb967e..ab7dcf1 100755
+index 6eb967e..c68a1e4 100755
 --- a/Marlin/src/lcd/dwin/e3v2/dwin.cpp
 +++ b/Marlin/src/lcd/dwin/e3v2/dwin.cpp
-@@ -64,6 +64,10 @@ lin 3D Printer Firmware
+@@ -64,6 +64,13 @@ lin 3D Printer Firmware
  #if EITHER(BABYSTEP_ZPROBE_OFFSET, JUST_BABYSTEP)
  #include "../../../feature/babystep.h"
  #endif
 +#if ENABLED(NOZZLE_MAP)
 +  #include "../../../feature/bedlevel/abl/nozzle_map.h"
 +#endif
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../../../feature/cancel_object.h"
++#endif
 +
  #if ENABLED(POWER_LOSS_RECOVERY)
  #include "../../../feature/powerloss.h"
  #endif
-@@ -248,6 +252,7 @@ int16_t temphot = 0;
+@@ -95,6 +102,8 @@ lin 3D Printer Firmware
+ // Print speed limit
+ #define MIN_PRINT_SPEED 10
+ #define MAX_PRINT_SPEED 999
++#define MIN_PRINT_FLOW 50   // The flow is applied while the knob is turned, so keep it sane
++#define MAX_PRINT_FLOW 150
+ 
+ // Feedspeed limit (max feedspeed = DEFAULT_MAX_FEEDRATE *2)
+ #define MIN_MAXFEEDSPEED 1
+@@ -248,6 +257,7 @@ int16_t temphot = 0;
  uint8_t afterprobe_fan0_speed = 0;
  bool home_flag = false;
  bool G29_flag = false;
@@ -930,7 +1611,153 @@ index 6eb967e..ab7dcf1 100755
  
  #define DWIN_BOOT_STEP_EEPROM_ADDRESS 0x01 // Set up boot steps
  #define DWIN_LANGUAGE_EEPROM_ADDRESS 0x02  // Between 0x01 and 0x63 (EEPROM_OFFSET-1)
-@@ -4388,6 +4393,16 @@ void make_name_without_ext(char *dst, char *src, size_t maxlen = MENU_CHAR_LIMIT
+@@ -1110,7 +1120,12 @@ void Scroll_Menu(const uint8_t dir)
+   if (checkkey == Selectlanguage)
+     DWIN_Frame_AreaMove(1, dir, MLINE, Color_Bg_Black, 11, 25, DWIN_WIDTH - 1, 315 - 1); // Pan interface
+   else
++  {
+     DWIN_Frame_AreaMove(1, dir, MLINE, Color_Bg_Black, 11, 25, DWIN_WIDTH - 1, 240); // Pan interface
++    // This screen keeps the old text in the row that became free, and the new one is drawn over it
++    const uint8_t row = dir == DWIN_SCROLL_UP ? MROWS : 0;
++    DWIN_Draw_Rectangle(1, Color_Bg_Black, 11, MBASE(row) - 8, DWIN_WIDTH - 1, MBASE(row) + 22);
++  }
+ #endif
+   switch (dir)
+   {
+@@ -1349,11 +1364,12 @@ inline bool Apply_Encoder(const ENCODER_DiffState &encoder_diffState, auto &valr
+ 
+ #define TUNE_CASE_SPEED 1
+ #define TUNE_CASE_TEMP (TUNE_CASE_SPEED + ENABLED(HAS_HOTEND))
+-// #define TUNE_CASE_FLOW (TUNE_CASE_TEMP + ENABLED(HAS_HOTEND))
+ #define TUNE_CASE_BED (TUNE_CASE_TEMP + ENABLED(HAS_HEATED_BED))
+ #define TUNE_CASE_FAN (TUNE_CASE_BED + ENABLED(HAS_FAN))
+ #define TUNE_CASE_ZOFF (TUNE_CASE_FAN + ENABLED(HAS_ZOFFSET_ITEM))
+-#define TUNE_CASE_TOTAL TUNE_CASE_ZOFF
++#define TUNE_CASE_FLOW (TUNE_CASE_ZOFF + ENABLED(HAS_HOTEND))
++#define TUNE_CASE_SKIP (TUNE_CASE_FLOW + ENABLED(CANCEL_OBJECTS))
++#define TUNE_CASE_TOTAL TUNE_CASE_SKIP
+ 
+ 
+ #define TEMP_CASE_TEMP (0 + ENABLED(HAS_HOTEND))
+@@ -1982,20 +1998,6 @@ void Item_Tune_Temp(const uint8_t row)
+     }
+ }
+ 
+-// void Item_Tune_Flow(const uint8_t row)
+-// {
+-//   if (HMI_flag.language < Language_Max)
+-//   {
+-// #if ENABLED(DWIN_CREALITY_320_LCD)
+-// #if HAS_HOTEND
+-//     DWIN_ICON_Show(HMI_flag.language, LANGUAGE_MoveE, 42, MBASE(row) + JPN_OFFSET);
+-// #endif
+-// #endif
+-//     Draw_Menu_Line(row, ICON_StepE);
+-//     DWIN_Draw_IntValue(true, true, 0, font8x16, Color_White, Color_Bg_Black, 3, VALUERANGE_X, MBASE(row) + PRINT_SET_OFFSET, planner.flow_percentage[0]);
+-//   }
+-// }
+-
+ void Item_Tune_Bed(const uint8_t row)
+ {
+   if (HMI_flag.language < Language_Max)
+@@ -2041,6 +2043,35 @@ void Item_Tune_Zoffset(const uint8_t row)
+ }
+ 
+ 
++// The labels of this screen are pictures. Put the text on the same base line.
++static void Draw_Tune_Label(const uint8_t row, const char *const text)
++{
++  DWIN_Draw_String(false, false, font8x16, Color_White, Color_Bg_Black, LBLX + 1, MBASE(row) + 1, (char *)text);
++}
++
++#if HAS_HOTEND
++void Draw_Tune_Flow(const uint16_t bcolor)
++{
++  const int16_t row = TUNE_CASE_FLOW + MROWS - index_tune;
++  if (WITHIN(row, 0, MROWS))
++    DWIN_Draw_IntValue(true, true, 0, font8x16, Color_White, bcolor, 3, VALUERANGE_X, MBASE(row) + PRINT_SET_OFFSET, planner.flow_percentage[0]);
++}
++
++void Item_Tune_Flow(const uint8_t row)
++{
++  Draw_Tune_Label(row, "Flow");
++  Draw_Menu_Line(row, ICON_StepE);
++  Draw_Tune_Flow(Color_Bg_Black);
++}
++#endif
++
++#if ENABLED(CANCEL_OBJECTS)
++void Item_Tune_Skip(const uint8_t row)
++{
++  Draw_Tune_Label(row, "Skip object");
++  Draw_Menu_Line(row, ICON_PrintSize, nullptr, true);
++}
++#endif
+ 
+ void Draw_Tune_Menu()
+ {
+@@ -2070,8 +2101,6 @@ void Draw_Tune_Menu()
+     if(TVISI(TUNE_CASE_TEMP))
+       Item_Tune_Temp(TSCROL(TUNE_CASE_TEMP));  // Hotend Temp
+ 
+-    // if(TVISI(TUNE_CASE_FLOW))
+-    //   Item_Tune_Flow(TSCROL(TUNE_CASE_FLOW));  // Flow
+ #endif
+ 
+ #if HAS_HEATED_BED
+@@ -2087,6 +2116,14 @@ void Draw_Tune_Menu()
+   if(TVISI(TUNE_CASE_ZOFF))
+     Item_Tune_Zoffset(TSCROL(TUNE_CASE_ZOFF));  // Z offset
+ #endif
++#if HAS_HOTEND
++  if(TVISI(TUNE_CASE_FLOW))
++    Item_Tune_Flow(TSCROL(TUNE_CASE_FLOW));  // Flow
++#endif
++#if ENABLED(CANCEL_OBJECTS)
++  if(TVISI(TUNE_CASE_SKIP))
++    Item_Tune_Skip(TSCROL(TUNE_CASE_SKIP));  // Skip object
++#endif
+   
+   if (select_tune.now)
+     Draw_Menu_Cursor(TSCROL(select_tune.now));
+@@ -3684,6 +3721,28 @@ void HMI_FanSpeed()
+ 
+ #endif // HAS_PREHEAT && HAS_FAN
+ 
++#if HAS_HOTEND
++// Works at once, like the Z offset. The press only leaves the value.
++void HMI_TuneFlow()
++{
++  ENCODER_DiffState encoder_diffState = Encoder_ReceiveAnalyze();
++  if (encoder_diffState == ENCODER_DIFF_NO)
++    return;
++  if (Apply_Encoder(encoder_diffState, HMI_ValueStruct.print_flow))
++  {
++    checkkey = Tune;
++    Draw_Tune_Flow(Color_Bg_Black);
++  }
++  else
++  {
++    LIMIT(HMI_ValueStruct.print_flow, MIN_PRINT_FLOW, MAX_PRINT_FLOW);
++    planner.set_flow(0, HMI_ValueStruct.print_flow);
++    Draw_Tune_Flow(Select_Color);
++  }
++  DWIN_UpdateLCD();
++}
++#endif
++
+ void HMI_PrintSpeed()
+ {
+   ENCODER_DiffState encoder_diffState = Encoder_ReceiveAnalyze();
+@@ -4300,6 +4359,7 @@ void update_middle_variable()
+   if (_flow != planner.flow_percentage[0])
+   {
+     _flow = planner.flow_percentage[0];
++    if (checkkey == Tune) Draw_Tune_Flow(Color_Bg_Black);
+     DWIN_Draw_IntValue_N0SPACE(true, true, 0, DWIN_FONT_STAT, Color_White, Color_Bg_Black, 3, 99 + 2 * STAT_CHR_W + 2, NUM_STEP_E_Y, _flow);
+   }
+ #endif
+@@ -4388,6 +4448,16 @@ void make_name_without_ext(char *dst, char *src, size_t maxlen = MENU_CHAR_LIMIT
  void HMI_SDCardInit() { card.cdroot(); }
  
  void MarlinUI::refresh() { /* Nothing to see here */ }
@@ -947,7 +1774,7 @@ index 6eb967e..ab7dcf1 100755
  // void MarlinUI::kill_screen(PGM_P lcd_error, PGM_P lcd_component) {
  //   Popup_window_boot(UnknownError);
  
-@@ -5098,6 +5113,9 @@ void HMI_Level_Menu(){
+@@ -5098,6 +5168,9 @@ void HMI_Level_Menu(){
          HMI_flag.Pressure_Height_end = true; // Enable Leveling Flag
          break;
        case 3: // Edit Level Data
@@ -957,7 +1784,7 @@ index 6eb967e..ab7dcf1 100755
          HMI_flag.G29_finish_flag = true;
          HMI_flag.Edit_Only_flag = true;
          Popup_Window_Leveling();
-@@ -5625,7 +5643,7 @@ void HMI_PauseOrStop()
+@@ -5625,7 +5698,7 @@ void HMI_PauseOrStop()
          thermalManager.setTargetBed(0);
          thermalManager.zero_fan_speeds();
  
@@ -966,7 +1793,7 @@ index 6eb967e..ab7dcf1 100755
  // rock_20210830 The following sentence is absolutely not required. It will perform two main interface operations.
  // dwin_abort_flag = true; //Reset feedrate, return to Home
  #ifdef ACTION_ON_CANCEL
-@@ -5816,7 +5834,7 @@ void HMI_Filament()
+@@ -5816,7 +5889,7 @@ void HMI_Filament()
        thermalManager.zero_fan_speeds();
  
        // Rock 20210820
@@ -975,7 +1802,7 @@ index 6eb967e..ab7dcf1 100755
        // rock_20210830 The following sentence is absolutely not required, and the main interface operation will be performed twice.
        // Reset feedrate, return to Home
        // dwin_abort_flag = true;
-@@ -7045,7 +7063,12 @@ void HMI_Levling_Change()
+@@ -7045,7 +7118,12 @@ void HMI_Levling_Change()
        checkkey = Leveling;
        Draw_Leveling_Highlight(true); // Default select box to edit
        // Refresh_Leveling_Value(); //Refresh the leveling value and color to the screen
@@ -989,7 +1816,7 @@ index 6eb967e..ab7dcf1 100755
        // refresh_bed_level();
        // xy_int8_t mesh_Count=Converted_Grid_Point(select_level.now); //Convert grid points
        // SERIAL_ECHOLNPAIR("temp_zoffset_single:", temp_zoffset_single, );
-@@ -7113,13 +7136,20 @@ void HMI_Leveling_Edit()
+@@ -7113,13 +7191,20 @@ void HMI_Leveling_Edit()
      //  xy_int8_t mesh_Count=Converted_Grid_Point(select_level.now); //Convert grid points
      Draw_Dots_On_Screen(&mesh_Count, 2, Select_Color); // Set the font background color without changing the selected block color
      checkkey = Change_Level_Value;
@@ -1011,7 +1838,7 @@ index 6eb967e..ab7dcf1 100755
      DO_BLOCKING_MOVE_TO_Z(z_values[mesh_Count.x][mesh_Count.y], 5);
    }
  }
-@@ -7169,7 +7199,7 @@ void HMI_Leveling()
+@@ -7169,7 +7254,7 @@ void HMI_Leveling()
        {
          HMI_flag.Edit_Only_flag = false;
          checkkey = Level;
@@ -1020,7 +1847,158 @@ index 6eb967e..ab7dcf1 100755
          Draw_Level_Menu();
        }
        else
-@@ -9445,7 +9475,7 @@ void DWIN_Update()
+@@ -8651,6 +8736,106 @@ void HMI_M117Info()
+ }
+ 
+ 
++#if ENABLED(CANCEL_OBJECTS)
++
++// The object to ask about. It must not change while the window is open. -1: The window only explains something.
++static int8_t skip_object = -1;
++
++static void Draw_Popup_Center(const uint16_t y, const char *const text, const bool head = false)
++{
++  const uint8_t w = head ? 10 : 8;
++  DWIN_Draw_String(false, false, head ? DWIN_FONT_HEAD : font8x16, head ? Color_White : Popup_Text_Color, Color_Bg_Window,
++                   (DWIN_WIDTH - strlen(text) * w) / 2, y, (char *)text);
++}
++
++void Goto_SkipObject()
++{
++  const int16_t obj = cancelable.printing_object;
++  const char *title, *line_1 = "", *line_2 = "", *line_3 = "";
++  char number[24];
++  sprintf_P(number, PSTR("Object %d of %d"), int(obj + 1), int(cancelable.object_count));
++  skip_object = -1;
++  if (!cancelable.object_count)
++  {
++    title = "No object labels";
++    line_1 = "Turn on Exclude objects";
++    line_2 = "in OrcaSlicer (Others)";
++    line_3 = "and slice again";
++  }
++  else if (obj < 0)
++  {
++    title = "Nothing to skip yet";
++    line_1 = "Open this window while";
++    line_2 = "the object is printed";
++  }
++  else if (cancelable.is_canceled(obj))
++  {
++    title = "Already skipped";
++    line_1 = cancelable.get_name(obj);
++    line_2 = number;
++  }
++  else if (cancelable.remaining() < 2)
++  {
++    title = "The only object left";
++    line_1 = "Use Stop instead";
++  }
++  else
++  {
++    skip_object = obj;
++    title = "Skip this object?";
++    line_1 = cancelable.get_name(obj);
++    line_2 = number;
++  }
++
++  if (!*line_1) // Object without a name
++  {
++    line_1 = line_2;
++    line_2 = "";
++  }
++
++  checkkey = SkipObject;
++  Clear_Main_Window();
++  Draw_Popup_Bkgd_60();
++  HMI_flag.Refresh_bottom_flag = true; // Flag does not refresh bottom parameters
++  Draw_Popup_Center(50, title, true);
++  Draw_Popup_Center(90, line_1);
++  Draw_Popup_Center(114, line_2);
++  Draw_Popup_Center(138, line_3);
++  if (skip_object >= 0)
++  {
++    DWIN_ICON_Not_Filter_Show(HMI_flag.language, LANGUAGE_Confirm, 26, 194);
++    DWIN_ICON_Not_Filter_Show(HMI_flag.language, LANGUAGE_Cancel, 132, 194);
++    Draw_Select_Highlight(false); // A second press by accident must not skip anything
++  }
++  else
++  {
++    DWIN_ICON_Not_Filter_Show(HMI_flag.language, LANGUAGE_Confirm, 79, 194);
++    DWIN_Draw_Rectangle(0, Button_Select_Color, 78, 193, 161, 226);
++    DWIN_Draw_Rectangle(0, Button_Select_Color, 77, 192, 162, 227);
++  }
++}
++
++/* Skip object window */
++void HMI_SkipObject()
++{
++  ENCODER_DiffState encoder_diffState = get_encoder_state();
++  if (encoder_diffState == ENCODER_DIFF_NO)
++    return;
++
++  if (encoder_diffState == ENCODER_DIFF_ENTER)
++  {
++    if (skip_object >= 0 && HMI_flag.select_flag && skip_object < cancelable.object_count)
++      cancelable.cancel_object(skip_object);
++    select_print.set(0);
++    Goto_PrintProcess();
++  }
++  else if (skip_object >= 0)
++    Draw_Select_Highlight(encoder_diffState == ENCODER_DIFF_CCW);
++  DWIN_UpdateLCD();
++}
++
++#endif
++
+ void HMI_Tune()
+ {
+   ENCODER_DiffState encoder_diffState = get_encoder_state();
+@@ -8667,14 +8852,20 @@ void HMI_Tune()
+         index_tune = select_tune.now;
+         Scroll_Menu(DWIN_SCROLL_UP);
+ #if ENABLED(DWIN_CREALITY_320_LCD)
+-        DWIN_Draw_Rectangle(1, All_Black, 50, 206, DWIN_WIDTH, 236);
++        DWIN_Draw_Rectangle(1, Color_Bg_Black, 50, 206, DWIN_WIDTH, 236);
+ #endif
+         // Show new icons
+-        Draw_Menu_Icon(MROWS, ICON_Zoffset);
+-
+ #if HAS_ZOFFSET_ITEM
+         if (index_tune == TUNE_CASE_ZOFF)         
+           Item_Tune_Zoffset(MROWS);
++#endif
++#if HAS_HOTEND
++        if (index_tune == TUNE_CASE_FLOW)
++          Item_Tune_Flow(MROWS);
++#endif
++#if ENABLED(CANCEL_OBJECTS)
++        if (index_tune == TUNE_CASE_SKIP)
++          Item_Tune_Skip(MROWS);
+ #endif
+       }
+       else
+@@ -8759,6 +8950,19 @@ void HMI_Tune()
+       HMI_AudioFeedback();
+ #endif
+       break;
++#endif
++#if HAS_HOTEND
++    case TUNE_CASE_FLOW: // Flow
++      checkkey = TuneFlow;
++      HMI_ValueStruct.print_flow = planner.flow_percentage[0];
++      Draw_Tune_Flow(Select_Color);
++      EncoderRate.enabled = false; // 1% per click
++      break;
++#endif
++#if ENABLED(CANCEL_OBJECTS)
++    case TUNE_CASE_SKIP: // Skip object
++      Goto_SkipObject();
++      break;
+ #endif
+     default:
+       break;
+@@ -9445,7 +9649,7 @@ void DWIN_Update()
    if (!HMI_flag.disallow_recovery_flag)
    {
      // SD card print
@@ -1029,7 +2007,7 @@ index 6eb967e..ab7dcf1 100755
      {
        // Rock 20210814
        Remove_card_window_check();
-@@ -9693,7 +9723,7 @@ void EachMomentUpdate()
+@@ -9693,7 +9897,7 @@ void EachMomentUpdate()
        DWIN_Draw_Rectangle(1, Color_Bg_Black, CLEAR_50_X, CLEAR_50_Y, DWIN_WIDTH - 1, STATUS_Y - 1);
        Clear_Title_Bar();                   // clear title
        HMI_flag.Refresh_bottom_flag = true; // Flag does not refresh bottom parameters
@@ -1038,7 +2016,7 @@ index 6eb967e..ab7dcf1 100755
  
        planner.finish_and_disable();
  
-@@ -10050,7 +10080,7 @@ void Show_G_Pic(void)
+@@ -10050,7 +10254,7 @@ void Show_G_Pic(void)
          HMI_flag.print_finish = false;
          HMI_ValueStruct.show_mode = 0;
          // Rock 20210819
@@ -1047,11 +2025,53 @@ index 6eb967e..ab7dcf1 100755
  
          card.openAndPrintFile(card.filename);
          Goto_PrintProcess();
+@@ -10309,6 +10513,11 @@ void DWIN_HandleScreen()
+   case Print_window:
+     HMI_PauseOrStop();
+     break;
++#if ENABLED(CANCEL_OBJECTS)
++  case SkipObject:
++    HMI_SkipObject();
++    break;
++#endif
+   case AxisMove:
+     HMI_AxisMove();
+     break;
+@@ -10439,6 +10648,11 @@ void DWIN_HandleScreen()
+   case FanSpeed:
+     HMI_FanSpeed();
+     break;
++#endif
++#if HAS_HOTEND
++  case TuneFlow:
++    HMI_TuneFlow();
++    break;
+ #endif
+   case PrintSpeed:
+     HMI_PrintSpeed();
 diff --git a/Marlin/src/lcd/dwin/e3v2/dwin.h b/Marlin/src/lcd/dwin/e3v2/dwin.h
-index 11d1d41..6383a24 100755
+index 11d1d41..dbaecad 100755
 --- a/Marlin/src/lcd/dwin/e3v2/dwin.h
 +++ b/Marlin/src/lcd/dwin/e3v2/dwin.h
-@@ -647,6 +647,7 @@ extern int16_t temphot;
+@@ -147,6 +147,7 @@ enum processID : uint8_t {
+     ETemp,
+   #endif
+   Homeoffset,
++  TuneFlow,
+   #if HAS_HEATED_BED
+     BedTemp,
+   #endif
+@@ -157,6 +158,9 @@ enum processID : uint8_t {
+ 
+   // Window ID
+   Print_window,
++  #if ENABLED(CANCEL_OBJECTS)
++    SkipObject,
++  #endif
+   Filament_window,
+   Popup_Window,
+   // remove card screen
+@@ -647,6 +651,7 @@ extern int16_t temphot;
  extern uint8_t afterprobe_fan0_speed;
  extern bool home_flag;
  extern bool G29_flag;
@@ -1059,6 +2079,66 @@ index 11d1d41..6383a24 100755
  
  extern millis_t dwin_heat_time;
  extern float dwin_zoffset;
+@@ -668,6 +673,7 @@ typedef struct
+     int16_t Fan_speed = 0;
+   #endif
+   int16_t print_speed     = 100;
++  int16_t print_flow      = 100;
+   float Max_Feedspeed     = 0;
+   float Max_Acceleration  = 0;
+   float Max_Jerk_scaled   = 0;
+diff --git a/Marlin/src/module/planner.cpp b/Marlin/src/module/planner.cpp
+index 8d8c8df..4d60a4a 100755
+--- a/Marlin/src/module/planner.cpp
++++ b/Marlin/src/module/planner.cpp
+@@ -1918,6 +1918,8 @@ bool Planner::_populate_block(block_t * const block, bool split_move,
+   // Clear all flags, including the "busy" bit
+   block->flag = 0x00;
+ 
++  TERN_(CANCEL_OBJECTS, block->object = cancelable.active_object);
++
+   // Set direction bits
+   block->direction_bits = dm;
+ 
+@@ -2784,7 +2786,7 @@ bool Planner::buffer_segment(const_float_t a, const_float_t b, const_float_t c,
+   #endif
+ 
+   // DRYRUN prevents E moves from taking place
+-  if (DEBUGGING(DRYRUN) || TERN0(CANCEL_OBJECTS, cancelable.skipping)) {
++  if (DEBUGGING(DRYRUN)) {
+     position.e = target.e;
+     TERN_(HAS_POSITION_FLOAT, position_float.e = e);
+   }
+diff --git a/Marlin/src/module/planner.h b/Marlin/src/module/planner.h
+index 30f616b..be12e7f 100755
+--- a/Marlin/src/module/planner.h
++++ b/Marlin/src/module/planner.h
+@@ -206,6 +206,10 @@ typedef struct block_t {
+     uint32_t acceleration_rate;             // The acceleration rate used for acceleration calculation
+   #endif
+ 
++  #if ENABLED(CANCEL_OBJECTS)
++    int8_t object;                          // The object of the print that this block belongs to
++  #endif
++
+   uint8_t direction_bits;                   // The direction bit set for this block (refers to *_DIRECTION_BIT in config.h)
+ 
+   // Advance extrusion
+@@ -826,6 +830,14 @@ class Planner
+     FORCE_INLINE static void set_position_mm(const xyze_pos_t &cart) { set_position_mm(cart.x, cart.y, cart.z, cart.e); }
+     static void set_e_position_mm(const_float_t e);
+ 
++    #if ENABLED(CANCEL_OBJECTS)
++      // Set E for the next moves. Nothing is moved or queued.
++      static void set_e_position_quietly(const_float_t e) {
++        position.e = LROUND(e * settings.axis_steps_per_mm[E_AXIS]);
++        TERN_(HAS_POSITION_FLOAT, position_float.e = e);
++      }
++    #endif
++
+     /**
+      * Set the planner.position and individual stepper positions.
+      *
 diff --git a/Marlin/src/module/settings.cpp b/Marlin/src/module/settings.cpp
 index a347219..46d150c 100755
 --- a/Marlin/src/module/settings.cpp
@@ -1178,3 +2258,30 @@ index a347219..46d150c 100755
        #endif
  
      #endif // HAS_LEVELING
+diff --git a/Marlin/src/module/stepper.cpp b/Marlin/src/module/stepper.cpp
+index 0cf1245..3f2eed5 100755
+--- a/Marlin/src/module/stepper.cpp
++++ b/Marlin/src/module/stepper.cpp
+@@ -127,6 +127,10 @@ Stepper stepper; // Singleton
+   #include "../feature/powerloss.h"
+ #endif
+ 
++#if ENABLED(CANCEL_OBJECTS)
++  #include "../feature/cancel_object.h"
++#endif
++
+ #if HAS_CUTTER
+   #include "../feature/spindle_laser.h"
+ #endif
+@@ -2252,6 +2256,11 @@ uint32_t Stepper::block_phase_isr() {
+ 
+       TERN_(POWER_LOSS_RECOVERY, recovery.info.sdpos = current_block->sdpos);
+ 
++      #if ENABLED(CANCEL_OBJECTS)
++        if (current_block->steps.e && !TEST(current_block->direction_bits, E_AXIS) && (current_block->steps.a || current_block->steps.b))
++          cancelable.printing_object = current_block->object;
++      #endif
++
+       #if ENABLED(DIRECT_STEPPING)
+         if (IS_PAGE(current_block)) {
+           page_step_state.segment_steps = 0;
