@@ -29,13 +29,15 @@ CR-Touch стоїть за 25 мм від сопла і міряє стіл не
 
 Основа: [navaismo/Ender-3V3-SE v1.1.0](https://github.com/navaismo/Ender-3V3-SE/releases/tag/v1.1.0), яка сама виросла з прошивки Creality. Усі її можливості, крім відновлення друку, лишились.
 
-| | Creality 1.0.6 | navaismo v1.1.0 | NM1b |
+| | Creality 1.0.6 | navaismo v1.1.0 | NM1g |
 |---|---|---|---|
-| **Нове в NM1b** | | | |
+| **Нове в NM1g** | | | |
 | Сітка вимірювання | 4×4 | 6×6 | **7×7**, від 5 до 215 мм у координатах сопла |
 | Правка точок | зникає після `G29` | зникає після `G29` | **лишається** після кожного `G29` |
 | Невдале вимірювання | сітка втрачена | сітка втрачена | **лишається попередня** |
 | Межі для CR-Touch | – | – | **команда `M8020`** |
+| Скасувати одну деталь посеред друку | – | – | **з екрана**, Tune → `Skip object` ([як увімкнути](#скасувати-одну-деталь-посеред-друку)) |
+| Потік під час друку | лише `M221` | лише `M221` | **з екрана**, Tune → `Flow`, діє одразу |
 | Відновлення друку після зникнення світла | є | є | **прибрано** |
 | **Лишилось від navaismo** | | | |
 | Z-offset, вимірювання і правка точок окремими пунктами меню | – | ✓ | ✓ |
@@ -60,13 +62,39 @@ Input shaping (`M593`) є і в заводській прошивці. Вище 
 
 Дрібні виправлення: при аварійній зупинці на екрані є напис, а курсор меню після ручної правки точок працює одразу.
 
+## Скасувати одну деталь посеред друку
+
+Одна деталь відклеїлась, а решта друкується нормально? Скасуйте лише її. Сопло обминатиме її до кінця друку, а інші деталі надрукуються як завжди.
+
+<img src="docs/images/5-skip.jpg" width="480" alt="Три циліндри: два скасовано на різній висоті, третій додрукувався">
+
+**Спершу увімкніть мітки в OrcaSlicer**, без них принтер не знає, де яка деталь:
+
+1. Процес → Інші → Вихідний G-code → увімкніть **«Виключити об'єкт»** (Exclude objects). Якщо її не видно, перемкніть налаштування на «Розширені».
+2. Збережіть профіль процесу, щоб галочка лишилася й для наступних друків.
+3. Наріжте ще раз.
+
+<img src="docs/images/6-orca.png" width="480" alt="Галочка «Виключити об'єкт» в OrcaSlicer">
+
+Сусідня галочка «Маркувати об'єкти» (Label objects) не підходить: вона додає лише коментарі, яких принтер не читає.
+
+**Під час друку:**
+
+1. Відкрийте Tune і прокрутіть до останнього рядка, `Skip object`.
+2. Натисніть, коли сопло друкує потрібну деталь. Принтер запам'ятає саме її, далі можна не поспішати.
+3. У вікні `Skip this object?` поверніть ручку на Confirm і натисніть.
+
+З екрана скасування не повернути. На паузі це меню не відкрити: будь-який натиск ручки продовжує друк. Назви кирилицею екран не показує, лише номер деталі.
+
+З комп'ютера: `M486` показує стан, `M486 P0` скасовує деталь, `M486 U0` повертає. Номери з нуля.
+
 ## Екран лишається заводським
 
 Ми прошиваємо **плату**, а не екран. У принтера два роз'єми для карт пам'яті:
 
 | Роз'єм | Карта | Для чого |
 |---|---|---|
-| у корпусі принтера | **SD** | сюди вставляють карту з `NM1b.bin` |
+| у корпусі принтера | **SD** | сюди вставляють карту з `NM1g.bin` |
 | збоку на екрані | microSD | лише для прошивки екрана, **тут не потрібен** |
 
 Екран лишається на заводській прошивці Creality. Вимога та сама, що й у navaismo v1.1.0: комплект Creality **1.0.6 або новіший**, і на платі, і на екрані. Якщо на принтері вже така версія, екран чіпати не треба. Якщо старіша, спершу оновіть обидві частини файлами з сайту Creality: у комплекті є `.bin` для плати й папка `TJC_SET` для екрана.
@@ -102,16 +130,16 @@ Input shaping (`M593`) є і в заводській прошивці. Вище 
 ### Прошити без сторінки
 
 1. Запишіть відповідь принтера на `M503`: після прошивання діятимуть типові значення.
-2. Покладіть `firmware/NM1b.bin` у корінь карти. Іншого файлу `.bin` там бути не має.
+2. Покладіть `firmware/NM1g.bin` у корінь карти. Іншого файлу `.bin` там бути не має.
 3. Від'єднайте USB, вимкніть принтер, вставте SD-карту в роз'єм у корпусі принтера (не microSD на екрані), увімкніть і зачекайте хвилину.
 4. Поверніть свої значення (`M92`, `M301`, `M304`, `M851` та інші) і виконайте `M500`.
 5. Якщо датчика кінця філаменту немає, виконайте `M412 S0` і `M500`, інакше кожен друк ставатиме на паузу.
 
 Повторно прошиваючи, дайте файлу нове ім'я, інакше принтер його пропустить.
 
-### Оновити NM1 до NM1b
+### Оновити попередню збірку NM1
 
-Досить прошити `firmware/NM1b.bin`. Налаштування, карта і поправки залишаться в принтері. Сторінка сама підкаже потрібні кроки.
+Досить прошити `firmware/NM1g.bin`. Налаштування, карта і поправки залишаться в принтері. Сторінка сама підкаже потрібні кроки.
 
 ### У слайсері
 
@@ -142,11 +170,9 @@ Input shaping (`M593`) є і в заводській прошивці. Вище 
 
 ## Що перевірено, а що ні
 
-- Попередня збірка NM1a працює на **одному** справжньому принтері: прошивання, автокалібрування, правка з меню, друк.
-- NM1b відрізняється від неї одним виправленим рядком меню і номером версії. Її перевірено в емуляторі.
+- Перевірено на **одному** справжньому принтері: прошивання, автокалібрування, правка з меню, друк, скасування деталі.
 - Прошивку разом зі сторінкою пройдено в емуляторі процесора: перехід із заводської 1.0.6, запис і відновлення поправок, збої посеред запису, зупинка, обрив USB.
 - Емулятор не відтворює мотори, справжній CR-Touch і читання карти пам'яті.
-- Останні зміни сторінки (двоступеневий «Стоп», попередження про обрив USB) перевірено лише в емуляторі.
 
 Обмеження:
 
@@ -160,14 +186,14 @@ Input shaping (`M593`) є і в заводській прошивці. Вище 
 python3 source/build.py
 ```
 
-Потрібні Linux x86-64, Python 3.8+ і git. Скрипт завантажить компілятор і бібліотеки точно визначених версій, накладе `source/nozzle-map.patch` на navaismo v1.1.0 і звірить результат. Збірка відтворювана: файл має збігтися з `firmware/NM1b.bin` біт у біт.
+Потрібні Linux x86-64, Python 3.8+ і git. Скрипт завантажить компілятор і бібліотеки точно визначених версій, накладе `source/nozzle-map.patch` на navaismo v1.1.0 і звірить результат. Збірка відтворювана: файл має збігтися з `firmware/NM1g.bin` біт у біт.
 
 Збирання через PlatformIO (середовище `STM32F103RET6_creality`) не перевірено.
 
 | Файл | Що це |
 |---|---|
 | `index.html` | сторінка, увесь код в одному файлі |
-| `firmware/NM1b.bin` | прошивка, на екрані принтера підписана V1.1.0_NM1b |
+| `firmware/NM1g.bin` | прошивка, на екрані принтера підписана V1.1.0_NM1g |
 | `firmware/stock-v110.bin` | незмінений `Firmware/v1.1.0.bin` з репозиторію navaismo |
 | `firmware/SHA256SUMS` | контрольні суми |
 | `source/nozzle-map.patch` | усі зміни до коду navaismo v1.1.0 |
@@ -192,9 +218,11 @@ Firmware and a browser page that make auto bed leveling on the Creality Ender-3 
 - 7×7 mesh in nozzle coordinates, 5 to 215 mm on both axes.
 - A separate probe-to-nozzle correction table survives every `G29`. Tune it with paper from the printer menu, with `M8021`, or from printed test circles on the page.
 - `M8020` limits where the CR-Touch may touch the bed. A failed `G29` keeps the previous mesh. Power-loss recovery is removed.
+- Cancel a single object during a print: Tune → `Skip object`. In OrcaSlicer turn on Process → Others → G-code output → **Exclude objects** (show Advanced settings if it is hidden), save the profile and slice again. "Label objects" is not enough.
+- Change the flow during a print: Tune → `Flow`. It works at once.
 - `index.html` flashes, calibrates and shows the maps over USB in Chrome or Edge. The page is in Ukrainian only.
-- To flash by hand: save the output of `M503`, put `firmware/NM1b.bin` on a FAT32 card, power-cycle with the card in the printer's SD slot, then restore your values. Send `M412 S0` and `M500` if you have no filament sensor, or every print will pause.
+- To flash by hand: save the output of `M503`, put `firmware/NM1g.bin` on a FAT32 card, power-cycle with the card in the printer's SD slot, then restore your values. Send `M412 S0` and `M500` if you have no filament sensor, or every print will pause.
 - Remove `G29` from the slicer start G-code. The saved mesh turns on after `G28`.
-- `python3 source/build.py` rebuilds a bit-identical `NM1b.bin` on Linux x86-64.
+- `python3 source/build.py` rebuilds a bit-identical `NM1g.bin` on Linux x86-64.
 
-NM1a was tested on one real printer and in a CPU emulator. NM1b adds a one-line menu cursor fix and was tested in the emulator only. License: GPL-3.0.
+Tested on one real printer and in a CPU emulator. License: GPL-3.0.

@@ -84,7 +84,7 @@ h2.big{font-size:20px;margin-bottom:0}.mleg{display:flex;gap:8px 24px;flex-wrap:
   <section id="asst">
     <h2>Кроки</h2>
     <div class="ok-box" id="aHave" hidden>У принтері вже стоїть нова прошивка. <button data-go="cal">Перейти до калібрування</button></div>
-    <div class="ok-box" id="aOld" hidden>У принтері NM1, а в архіві вже NM1b: там виправлено курсор меню після ручної правки точок. Потрібні лише кроки 3, 4 і 5. Налаштування й поправки залишаться в принтері, а копію поправок можна зберегти на вкладці «Карта». <button id="aUp">Оновити</button></div>
+    <div class="ok-box" id="aOld" hidden>У принтері попередня збірка NM1, а в архіві вже NM1g. У меню Tune з'явились <b class="il">Flow</b> (потік) і <b class="il">Skip object</b> (скасувати одну деталь посеред друку). Потрібні лише кроки 3, 4 і 5. Налаштування й поправки залишаться в принтері, а копію поправок можна зберегти на вкладці «Карта». <button id="aUp">Оновити</button></div>
     <ol id="steps">
 <li data-s="0"><b>1. Перевірити, чи підходить принтер</b><div class="bd">Прошивка лише для <u>Ender-3 V3 SE з платою C13</u>. На екрані принтера відкрийте Control → Info і знайдіть версію плати. Такий самий напис є на самій платі, під дном принтера.
  <ul><li><b class="il">CR4NS200320C13</b>: підходить.</li><li><b class="il">CR4NS200320C14</b>: не підходить, далі не йдіть. Там інший процесор.</li><li>Заводська прошивка має бути 1.0.6 або новіша, і на платі, і на екрані. Старішу спершу оновіть файлами з сайту Creality.</li></ul>
@@ -94,7 +94,7 @@ h2.big{font-size:20px;margin-bottom:0}.mleg{display:flex;gap:8px 24px;flex-wrap:
  <div class="row"><button class="pri" id="aSave">Зберегти налаштування</button></div>
  <details><summary>Порту немає у списку або він не відкривається</summary><ul><li>закрийте Cura, Pronterface та інші програми, що працюють із принтером;</li><li>спробуйте інший кабель: деякі лише заряджають;</li><li>у Windows може знадобитись драйвер CH340.</li></ul></details>
  <details><summary>Уже є збережений файл</summary><div class="row"><input type="file" id="aLoad" accept=".json"></div></details></div></li>
-<li data-s="2"><b>3. Підготувати карту пам'яті</b><div class="bd">Виберіть <b class="il">firmware/NM1b.bin</b> з архіву. Сторінка перевірить, що файл цілий.
+<li data-s="2"><b>3. Підготувати карту пам'яті</b><div class="bd">Виберіть <b class="il">firmware/NM1g.bin</b> з архіву. Сторінка перевірить, що файл цілий.
  <div class="row"><input type="file" id="aBin" accept=".bin"></div>
  <ul><li>SD-карта до 32 ГБ, формат FAT32; microSD підійде з перехідником на SD;</li><li>у корені карти лише <u>один</u> файл .bin;</li><li>якщо прошиваєте повторно, дайте файлу нове ім'я, інакше принтер його пропустить.</li></ul>
  <div class="row"><button class="pri" id="aCard">Файл на карті</button></div></div></li>
@@ -854,8 +854,8 @@ $('#eWrite').onclick=async()=>{
 /* ---------- вкладки ---------- */
 function go(t){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));document.querySelectorAll('#tabs button').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false')});store('e3v3se_tab_v1',t);if(t==='map')drawMapTab();window.scrollTo(0,0)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-t],[data-go]');if(b)go(b.dataset.t||b.dataset.go)});
-function calNote(){const n=$('#calN');n.innerHTML=!writer?'Підключіть принтер кнопкою вгорі праворуч.':!GEO.nm?'У принтері інша прошивка, кроки 1 і 3 працюють лише з NM1. <button data-go="flash">Перейти до прошивання</button>':oldNM()?'Є оновлення NM1b: виправлено курсор меню після ручної правки точок. <button data-go="flash">Оновити</button>':'';$('#aOld').hidden=!(writer&&oldNM()&&!A.up);$('#aHave').hidden=!(writer&&GEO.nm&&!oldNM()&&A.step<4)}
-function oldNM(){return !!GEO.nm&&FWV==='V1.1.0_NM1'}
+function calNote(){const n=$('#calN');n.innerHTML=!writer?'Підключіть принтер кнопкою вгорі праворуч.':!GEO.nm?'У принтері інша прошивка, кроки 1 і 3 працюють лише з NM1. <button data-go="flash">Перейти до прошивання</button>':oldNM()?'Є оновлення NM1g: потік і скасування однієї деталі з екрана під час друку. <button data-go="flash">Оновити</button>':'';$('#aOld').hidden=!(writer&&oldNM()&&!A.up);$('#aHave').hidden=!(writer&&GEO.nm&&!oldNM()&&A.step<4)}
+function oldNM(){const m=/_NM1([a-z]?)$/.exec(FWV||'');return !!GEO.nm&&!!m&&m[1]<'g'}
 $('#aUp').onclick=()=>{A.pend=null;A.up=true;aGo(2);aMsg('');calNote()};
 
 /* ---------- карта плиткою ---------- */
@@ -1019,7 +1019,7 @@ $('#nMan').onclick=nRun(async()=>{if(!manual0){fillTab(await readCorr());return}
 $('#nNorm').value=(+load(NK,.2)).toFixed(2);look();document.body.classList.toggle('nm',load('e3v3se_nm_v1',1)!==2);drawN();
 drawT();
 /* ---------- помічник прошивання ---------- */
-const AK='e3v3se_flash_v1',BINS={"37c6703d1e763c949c02e9bc542a39e2dd92d4f3ab12c2bb9dfec4c2a769cbe2": "нова прошивка NM1b", "5540f1da53ab99a61803e905ce7b69f009022f9f719db3100fbb268e412cb33f": "штатна v1.1.0"};
+const AK='e3v3se_flash_v1',BINS={"1672ed5d4b3e3d024aee5dd11df469895aea557ebfd9810d41692cc46c372222": "нова прошивка NM1g", "5540f1da53ab99a61803e905ce7b69f009022f9f719db3100fbb268e412cb33f": "штатна v1.1.0"};
 let A=load(AK,{step:0,bk:null});
 const CFG=/^M(92|145|20[13456]|30[14]|85[12]|900|603|412|906|913|569|593)\b/;
 const norm=l=>l.replace(/^echo:\s*/,'').replace(/;.*/,'').trim().split(/\s+/).map(t=>{const m=t.match(/^([A-Z])(-?\d+(?:\.\d+)?)$/);return m?m[1]+(+m[2]):t}).join(' ');
@@ -1048,7 +1048,7 @@ $('#aCard').onclick=()=>{if(!A.bk&&!A.up){aMsg('Спершу збережіть 
 $('#aFl').onclick=()=>{aGo(4);aMsg('')};
 $('#aChk').onclick=aRun(async()=>{const v=await detect();
  if(A.pend&&/штатна/.test(A.pend)?GEO.nm:!GEO.nm)throw new Error(`принтер відповідає як ${v}. Прошивка не змінилась: перейменуйте .bin і повторіть крок 4.`);
- if(A.pend&&/NM1b/.test(A.pend)&&oldNM())throw new Error('на принтері досі попередня NM1. Перейменуйте .bin і повторіть крок 4.');
+ if(A.pend&&/NM1g/.test(A.pend)&&oldNM())throw new Error('на принтері досі попередня збірка NM1. Перейменуйте .bin і повторіть крок 4.');
  if(A.up){A.up=false;aGo(7);aMsg(`Оновлено до ${v}. Налаштування й поправки на місці.`,true);calNote();return}
  aGo(5);aMsg(`Працює прошивка ${v}.`+(GEO.nm&&!GEO.room?' Для детальної карти замала мікросхема пам\'яті, решта доступна.':''),true)});
 $('#aRes').onclick=aRun(async()=>{if(!A.bk)throw new Error('немає збережених налаштувань, відкрийте файл у кроці 2');
